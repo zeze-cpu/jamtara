@@ -61,8 +61,12 @@ export const App: React.FC = () => {
       .finally(() => setBooting(false));
   }, [loadOfficeData]);
 
-  const handleLoginSuccess = async (token: string, loggedUser: UserProfile) => {
-    setStoredToken(token);
+  const handleLoginSuccess = async (
+    token: string,
+    loggedUser: UserProfile,
+    remember = true
+  ) => {
+    setStoredToken(token, remember);
     setUser(loggedUser);
     setActiveTab('directory');
     setActiveWorkspace(null);

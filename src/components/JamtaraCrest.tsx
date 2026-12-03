@@ -33,7 +33,7 @@ export const JamtaraCrest: React.FC<JamtaraCrestProps> = ({ className = 'w-12 h-
       {/* Top Cerulean Blue Ring (r_outer=90, r_inner=54) */}
       <path
         d="M 10,100 A 90,90 0 1,1 190,100 L 154,100 A 54,54 0 1,0 46,100 Z"
-        fill="#1D9BF0"
+        fill="#36B3E5"
         stroke="#0F172A"
         strokeWidth="2"
       />
@@ -41,7 +41,7 @@ export const JamtaraCrest: React.FC<JamtaraCrestProps> = ({ className = 'w-12 h-
       {/* Bottom Crimson Motto Ribbon (r_outer=90, r_inner=54) */}
       <path
         d="M 10,104 A 90,90 0 0,0 190,104 L 154,104 A 54,54 0 0,1 46,104 Z"
-        fill="#B91C1C"
+        fill="#9E1B1E"
         stroke="#0F172A"
         strokeWidth="2"
       />
@@ -65,7 +65,7 @@ export const JamtaraCrest: React.FC<JamtaraCrestProps> = ({ className = 'w-12 h-
 
       {/* Curved Bottom Latin Motto centered inside crimson ribbon */}
       <text
-        fill="#FDE68A"
+        fill="#FFFFFF"
         fontSize="8.8"
         fontWeight="700"
         letterSpacing="0.85"
