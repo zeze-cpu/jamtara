@@ -2,10 +2,10 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import mysql from 'mysql2/promise';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const DATA_DIR = path.join(__dirname, 'data');
-const STORE_PATH = path.join(DATA_DIR, 'runtime-store.json');
+const SCHEMA_PATH = path.join(__dirname, '..', 'database', 'jamtara_office.sql');
 
 function hashSecret(secret) {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -22,255 +22,295 @@ export function verifySecret(secret, storedHash) {
   return crypto.timingSafeEqual(keyBuf, derivedBuf);
 }
 
-function createSeedState() {
-  return {
-    users: [
-      {
-        id: 'usr-kepala',
-        username: 'hendra.wijaya',
-        name: 'Dr. Hendra Wijaya, S.H., LL.M.',
-        role: 'KEPALA_PENGACARA',
-        title: 'Kepala Pengacara (Managing Partner)',
-        nia: 'NIA-01.0042.PERADI',
-        division: 'Direksi & Supervisi Firma',
-        passwordHash: hashSecret('jamtara-kepala'),
-        avatarColor: '#b48a3e',
-      },
-      {
-        id: 'usr-budi',
-        username: 'budi.santoso',
-        name: 'Budi Santoso, S.H., M.H.',
-        role: 'PENGACARA',
-        title: 'Advokat Senior — Pidana & Litigasi',
-        nia: 'NIA-14.0819.PERADI',
-        division: 'Divisi Pidana & Litigasi',
-        roomId: 'room-101',
-        passwordHash: hashSecret('pengacara123'),
-        avatarColor: '#1e3a5f',
-      },
-      {
-        id: 'usr-sari',
-        username: 'sari.kusuma',
-        name: 'Sari Kusuma, S.H., M.Kn.',
-        role: 'PENGACARA',
-        title: 'Advokat — Hukum Bisnis & Korporasi',
-        nia: 'NIA-17.1105.PERADI',
-        division: 'Divisi Korporasi & Kontrak',
-        roomId: 'room-102',
-        passwordHash: hashSecret('pengacara123'),
-        avatarColor: '#2c5282',
-      },
-      {
-        id: 'usr-dimas',
-        username: 'dimas.pratama',
-        name: 'Dimas Pratama, S.H.',
-        role: 'PENGACARA',
-        title: 'Advokat — Perdata, Agraria & HAKI',
-        nia: 'NIA-20.0341.PERADI',
-        division: 'Divisi Perdata & HAKI',
-        roomId: 'room-103',
-        passwordHash: hashSecret('pengacara123'),
-        avatarColor: '#285e61',
-      },
-    ],
-    rooms: [
-      {
-        id: 'room-101',
-        roomNumber: 'R-101',
-        name: 'Ruang Kerja 101 — Pidana & Litigasi',
-        division: 'Divisi Pidana & Litigasi',
-        ownerId: 'usr-budi',
-        description: 'Penanganan perkara pidana umum/khusus, praperadilan, serta pembelaan di pengadilan negeri.',
-        roomPasswordHash: hashSecret('pidana101'),
-        defaultHint: 'pidana101',
-      },
-      {
-        id: 'room-102',
-        roomNumber: 'R-102',
-        name: 'Ruang Kerja 102 — Korporasi & Kontrak',
-        division: 'Divisi Korporasi & Kontrak',
-        ownerId: 'usr-sari',
-        description: 'Penyusunan kontrak komersial, uji tuntas hukum (legal due diligence), dan sengketa niaga.',
-        roomPasswordHash: hashSecret('korporasi102'),
-        defaultHint: 'korporasi102',
-      },
-      {
-        id: 'room-103',
-        roomNumber: 'R-103',
-        name: 'Ruang Kerja 103 — Perdata & HAKI',
-        division: 'Divisi Perdata & HAKI',
-        ownerId: 'usr-dimas',
-        description: 'Gugatan wanprestasi, perbuatan melawan hukum, sengketa pertanahan, dan hak kekayaan intelektual.',
-        roomPasswordHash: hashSecret('perdata103'),
-        defaultHint: 'perdata103',
-      },
-    ],
-    cases: [
-      {
-        id: 'case-001',
-        roomId: 'room-101',
-        caseNumber: '142/Pid.B/2026/PN.Jkt.Sel',
-        clientName: 'PT Nusantara Logistik Mandiri',
-        opposingParty: 'Jaksa Penuntut Umum / Pelapor Ex-Vendor',
-        category: 'Pidana Ekonomi',
-        court: 'PN Jakarta Selatan',
-        status: 'Sidang Pembuktian',
-        nextHearingDate: '2026-12-10',
-        disputeValue: 'Rp 2.400.000.000',
-        summary: 'Pendampingan korporasi terkait dugaan penggelapan dalam jabatan oleh oknum manajer gudang.',
-        createdAt: '2026-11-18T09:15:00+07:00',
-        updatedBy: 'Budi Santoso, S.H., M.H.',
-      },
-      {
-        id: 'case-002',
-        roomId: 'room-102',
-        caseNumber: '028/LDD-CORP/JMT/2026',
-        clientName: 'PT Artha Energi Sejahtera',
-        opposingParty: 'Consortium Solarindo Pte. Ltd.',
-        category: 'Hukum Korporasi & Kontrak',
-        court: 'BANI / Negosiasi Non-Litigasi',
-        status: 'Finalisasi Kontrak',
-        nextHearingDate: '2026-12-08',
-        disputeValue: 'Rp 18.500.000.000',
-        summary: 'Penyusunan perjanjian joint venture dan klausul arbitrase proyek pembangkit surya.',
-        createdAt: '2026-11-22T14:20:00+07:00',
-        updatedBy: 'Sari Kusuma, S.H., M.Kn.',
-      },
-      {
-        id: 'case-003',
-        roomId: 'room-103',
-        caseNumber: '519/Pdt.G/2026/PN.Bdg',
-        clientName: 'Bapak Gunawan Hartono',
-        opposingParty: 'CV Karya Maju Properti',
-        category: 'Perdata Wanprestasi',
-        court: 'PN Bandung',
-        status: 'Mediasi',
-        nextHearingDate: '2026-12-12',
-        disputeValue: 'Rp 4.150.000.000',
-        summary: 'Gugatan wanprestasi penyerahan sertifikat hak milik kavling komersial yang tertunda 18 bulan.',
-        createdAt: '2026-11-25T11:00:00+07:00',
-        updatedBy: 'Dimas Pratama, S.H.',
-      },
-    ],
-    drafts: [
-      {
-        id: 'draft-001',
-        roomId: 'room-101',
-        caseId: 'case-001',
-        title: 'Nota Keberatan (Eksepsi) Terdakwa I',
-        docType: 'Eksepsi / Pembelaan',
-        legalBasis: 'Pasal 156 ayat (1) KUHAP, Pasal 374 KUHP',
-        content:
-          'Bahwa surat dakwaan Jaksa Penuntut Umum tidak cermat menguraikan tempus dan locus delicti terkait audit inventaris gudang periode Kuartal II 2026. Mohon Majelis Hakim menyatakan dakwaan batal demi hukum.',
-        evidenceList: '1. Berita Acara Audit Internal\n2. Log Akses Gudang Digital\n3. Surat Kuasa Khusus',
-        reviewStatus: 'Menunggu Review',
-        headLawyerNote: '',
-        authorName: 'Budi Santoso, S.H., M.H.',
-        updatedAt: '2026-12-02T16:40:00+07:00',
-      },
-      {
-        id: 'draft-002',
-        roomId: 'room-102',
-        caseId: 'case-002',
-        title: 'Legal Opinion Klausul Force Majeure & Arbitrase',
-        docType: 'Legal Opinion',
-        legalBasis: 'Pasal 1338 KUHPerdata, UU No. 30 Tahun 1999 tentang Arbitrase',
-        content:
-          'Menyarankan penggunaan klausul eskalasi sengketa 30 hari musyawarah direksi sebelum masuk ke BANI Jakarta dengan hukum yang berlaku adalah Hukum Negara Republik Indonesia.',
-        evidenceList: '1. Draf Joint Venture Agreement v3\n2. Akta Pendirian PT Artha Energi',
-        reviewStatus: 'Disetujui',
-        headLawyerNote: 'Analisis sudah komprehensif. Pastikan batas tanggung jawab ganti rugi dicantumkan maksimal 15% nilai kontrak.',
-        authorName: 'Sari Kusuma, S.H., M.Kn.',
-        updatedAt: '2026-12-01T10:15:00+07:00',
-      },
-      {
-        id: 'draft-003',
-        roomId: 'room-103',
-        caseId: 'case-003',
-        title: 'Surat Somasi II & Peringatan Wanprestasi',
-        docType: 'Somasi',
-        legalBasis: 'Pasal 1238 & Pasal 1243 KUHPerdata',
-        content:
-          'Memberikan tenggang waktu 7 (tujuh) hari kerja kepada pihak CV Karya Maju Properti untuk menyerahkan SHM induk atau mengembalikan seluruh dana pembayaran disertai ganti rugi bunga moratoir.',
-        evidenceList: '1. PPJB Nomor 09/2025\n2. Bukti Transfer Termin I-IV',
-        reviewStatus: 'Menunggu Review',
-        headLawyerNote: '',
-        authorName: 'Dimas Pratama, S.H.',
-        updatedAt: '2026-12-02T13:05:00+07:00',
-      },
-    ],
-    workLogs: [
-      {
-        id: 'log-001',
-        roomId: 'room-101',
-        caseNumber: '142/Pid.B/2026/PN.Jkt.Sel',
-        activity: 'Pemeriksaan berkas BAP saksi pelapor dan penyusunan matriks alibi.',
-        hours: 3.5,
-        billable: true,
-        authorName: 'Budi Santoso, S.H., M.H.',
-        date: '2026-12-02',
-      },
-      {
-        id: 'log-002',
-        roomId: 'room-102',
-        caseNumber: '028/LDD-CORP/JMT/2026',
-        activity: 'Rapat negosiasi klausul ganti rugi bersama tim legal Consortium Solarindo.',
-        hours: 2.0,
-        billable: true,
-        authorName: 'Sari Kusuma, S.H., M.Kn.',
-        date: '2026-12-02',
-      },
-    ],
-    meetingRooms: [
-      {
-        id: 'JMT-RAPAT-PARTNER',
-        title: 'Rapat Internal Partner & Pengacara Jamtara',
-        hostName: 'Dr. Hendra Wijaya, S.H., LL.M.',
-        category: 'Rapat Internal Firma',
-        isConfidential: true,
-        createdAt: '2026-12-03T08:00:00+07:00',
-      },
-      {
-        id: 'JMT-SIDANG-01',
-        title: 'Koordinasi Persiapan Sidang & Klien VIP',
-        hostName: 'Budi Santoso, S.H., M.H.',
-        category: 'Konsultasi Klien',
-        isConfidential: true,
-        createdAt: '2026-12-03T09:30:00+07:00',
-      },
-      {
-        id: 'JMT-MEDIASI-02',
-        title: 'Ruang Mediasi & Negosiasi Kontrak Korporasi',
-        hostName: 'Sari Kusuma, S.H., M.Kn.',
-        category: 'Mediasi & Negosiasi',
-        isConfidential: false,
-        createdAt: '2026-12-03T10:15:00+07:00',
-      },
-    ],
-  };
-}
-
 export class JamtaraStore {
   constructor() {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-    if (fs.existsSync(STORE_PATH)) {
-      try {
-        const raw = fs.readFileSync(STORE_PATH, 'utf8');
-        this.state = JSON.parse(raw);
-      } catch {
-        this.state = createSeedState();
-        this.save();
-      }
-    } else {
-      this.state = createSeedState();
-      this.save();
-    }
-    // In-memory active login sessions: token -> { userId, unlockedRooms: Set<string>, createdAt }
-    this.sessions = new Map();
+    this.dbConfig = {
+      host: process.env.DB_HOST || '127.0.0.1',
+      port: Number(process.env.DB_PORT || 3306),
+      user: process.env.DB_USER || 'root',
+      password: process.env.DB_PASSWORD ?? '',
+      database: process.env.DB_NAME || 'jamtara_office',
+    };
+    this.pool = null;
   }
 
-  save() {
-    fs.writeFileSync(STORE_PATH, JSON.stringify(this.state, null, 2), 'utf8');
+  async init() {
+    // Ensure database & tables exist using schema SQL
+    const bootstrapConn = await mysql.createConnection({
+      host: this.dbConfig.host,
+      port: this.dbConfig.port,
+      user: this.dbConfig.user,
+      password: this.dbConfig.password,
+      multipleStatements: true,
+    });
+    const schemaSql = fs.readFileSync(SCHEMA_PATH, 'utf8');
+    await bootstrapConn.query(schemaSql);
+    await bootstrapConn.end();
+
+    this.pool = mysql.createPool({
+      ...this.dbConfig,
+      waitForConnections: true,
+      connectionLimit: 10,
+      dateStrings: true,
+    });
+
+    await this.seedIfEmpty();
+  }
+
+  async seedIfEmpty() {
+    const [rows] = await this.pool.query('SELECT COUNT(*) AS total FROM users');
+    if (rows[0].total > 0) return;
+
+    const users = [
+      [
+        'usr-kepala',
+        'hendra.wijaya',
+        'Dr. Hendra Wijaya, S.H., LL.M.',
+        'KEPALA_PENGACARA',
+        'Kepala Pengacara (Managing Partner)',
+        'NIA-01.0042.PERADI',
+        'Direksi & Supervisi Firma',
+        null,
+        hashSecret('jamtara-kepala'),
+        '#b48a3e',
+      ],
+      [
+        'usr-budi',
+        'budi.santoso',
+        'Budi Santoso, S.H., M.H.',
+        'PENGACARA',
+        'Advokat Senior — Pidana & Litigasi',
+        'NIA-14.0819.PERADI',
+        'Divisi Pidana & Litigasi',
+        'room-101',
+        hashSecret('pengacara123'),
+        '#1e3a5f',
+      ],
+      [
+        'usr-sari',
+        'sari.kusuma',
+        'Sari Kusuma, S.H., M.Kn.',
+        'PENGACARA',
+        'Advokat — Hukum Bisnis & Korporasi',
+        'NIA-17.1105.PERADI',
+        'Divisi Korporasi & Kontrak',
+        'room-102',
+        hashSecret('pengacara123'),
+        '#2c5282',
+      ],
+      [
+        'usr-dimas',
+        'dimas.pratama',
+        'Dimas Pratama, S.H.',
+        'PENGACARA',
+        'Advokat — Perdata, Agraria & HAKI',
+        'NIA-20.0341.PERADI',
+        'Divisi Perdata & HAKI',
+        'room-103',
+        hashSecret('pengacara123'),
+        '#285e61',
+      ],
+    ];
+
+    await this.pool.query(
+      `INSERT INTO users (id, username, name, role, title, nia, division, room_id, password_hash, avatar_color)
+       VALUES ?`,
+      [users]
+    );
+
+    const rooms = [
+      [
+        'room-101',
+        'R-101',
+        'Ruang Kerja 101 — Pidana & Litigasi',
+        'Divisi Pidana & Litigasi',
+        'usr-budi',
+        'Penanganan perkara pidana umum/khusus, praperadilan, serta pembelaan di pengadilan negeri.',
+        hashSecret('pidana101'),
+      ],
+      [
+        'room-102',
+        'R-102',
+        'Ruang Kerja 102 — Korporasi & Kontrak',
+        'Divisi Korporasi & Kontrak',
+        'usr-sari',
+        'Penyusunan kontrak komersial, uji tuntas hukum (legal due diligence), dan sengketa niaga.',
+        hashSecret('korporasi102'),
+      ],
+      [
+        'room-103',
+        'R-103',
+        'Ruang Kerja 103 — Perdata & HAKI',
+        'Divisi Perdata & HAKI',
+        'usr-dimas',
+        'Gugatan wanprestasi, perbuatan melawan hukum, sengketa pertanahan, dan hak kekayaan intelektual.',
+        hashSecret('perdata103'),
+      ],
+    ];
+
+    await this.pool.query(
+      `INSERT INTO lawyer_rooms (id, room_number, name, division, owner_id, description, room_password_hash)
+       VALUES ?`,
+      [rooms]
+    );
+
+    const cases = [
+      [
+        'case-001',
+        'room-101',
+        '142/Pid.B/2026/PN.Jkt.Sel',
+        'PT Nusantara Logistik Mandiri',
+        'Jaksa Penuntut Umum / Pelapor Ex-Vendor',
+        'Pidana Ekonomi',
+        'PN Jakarta Selatan',
+        'Sidang Pembuktian',
+        '2026-12-10',
+        'Rp 2.400.000.000',
+        'Pendampingan korporasi terkait dugaan penggelapan dalam jabatan oleh oknum manajer gudang.',
+        'Budi Santoso, S.H., M.H.',
+      ],
+      [
+        'case-002',
+        'room-102',
+        '028/LDD-CORP/JMT/2026',
+        'PT Artha Energi Sejahtera',
+        'Consortium Solarindo Pte. Ltd.',
+        'Hukum Korporasi & Kontrak',
+        'BANI / Negosiasi Non-Litigasi',
+        'Finalisasi Kontrak',
+        '2026-12-08',
+        'Rp 18.500.000.000',
+        'Penyusunan perjanjian joint venture dan klausul arbitrase proyek pembangkit surya.',
+        'Sari Kusuma, S.H., M.Kn.',
+      ],
+      [
+        'case-003',
+        'room-103',
+        '519/Pdt.G/2026/PN.Bdg',
+        'Bapak Gunawan Hartono',
+        'CV Karya Maju Properti',
+        'Perdata Wanprestasi',
+        'PN Bandung',
+        'Mediasi',
+        '2026-12-12',
+        'Rp 4.150.000.000',
+        'Gugatan wanprestasi penyerahan sertifikat hak milik kavling komersial yang tertunda 18 bulan.',
+        'Dimas Pratama, S.H.',
+      ],
+    ];
+
+    await this.pool.query(
+      `INSERT INTO legal_cases (id, room_id, case_number, client_name, opposing_party, category, court, status, next_hearing_date, dispute_value, summary, updated_by)
+       VALUES ?`,
+      [cases]
+    );
+
+    const drafts = [
+      [
+        'draft-001',
+        'room-101',
+        'case-001',
+        'Nota Keberatan (Eksepsi) Terdakwa I',
+        'Eksepsi / Pembelaan',
+        'Pasal 156 ayat (1) KUHAP, Pasal 374 KUHP',
+        'Bahwa surat dakwaan Jaksa Penuntut Umum tidak cermat menguraikan tempus dan locus delicti terkait audit inventaris gudang periode Kuartal II 2026. Mohon Majelis Hakim menyatakan dakwaan batal demi hukum.',
+        '1. Berita Acara Audit Internal\n2. Log Akses Gudang Digital\n3. Surat Kuasa Khusus',
+        'Menunggu Review',
+        '',
+        'Budi Santoso, S.H., M.H.',
+      ],
+      [
+        'draft-002',
+        'room-102',
+        'case-002',
+        'Legal Opinion Klausul Force Majeure & Arbitrase',
+        'Legal Opinion',
+        'Pasal 1338 KUHPerdata, UU No. 30 Tahun 1999 tentang Arbitrase',
+        'Menyarankan penggunaan klausul eskalasi sengketa 30 hari musyawarah direksi sebelum masuk ke BANI Jakarta dengan hukum yang berlaku adalah Hukum Negara Republik Indonesia.',
+        '1. Draf Joint Venture Agreement v3\n2. Akta Pendirian PT Artha Energi',
+        'Disetujui',
+        'Analisis sudah komprehensif. Pastikan batas tanggung jawab ganti rugi dicantumkan maksimal 15% nilai kontrak.',
+        'Sari Kusuma, S.H., M.Kn.',
+      ],
+      [
+        'draft-003',
+        'room-103',
+        'case-003',
+        'Surat Somasi II & Peringatan Wanprestasi',
+        'Somasi',
+        'Pasal 1238 & Pasal 1243 KUHPerdata',
+        'Memberikan tenggang waktu 7 (tujuh) hari kerja kepada pihak CV Karya Maju Properti untuk menyerahkan SHM induk atau mengembalikan seluruh dana pembayaran disertai ganti rugi bunga moratoir.',
+        '1. PPJB Nomor 09/2025\n2. Bukti Transfer Termin I-IV',
+        'Menunggu Review',
+        '',
+        'Dimas Pratama, S.H.',
+      ],
+    ];
+
+    await this.pool.query(
+      `INSERT INTO legal_drafts (id, room_id, case_id, title, doc_type, legal_basis, content, evidence_list, review_status, head_lawyer_note, author_name)
+       VALUES ?`,
+      [drafts]
+    );
+
+    const logs = [
+      [
+        'log-001',
+        'room-101',
+        '142/Pid.B/2026/PN.Jkt.Sel',
+        'Pemeriksaan berkas BAP saksi pelapor dan penyusunan matriks alibi.',
+        3.5,
+        1,
+        'Budi Santoso, S.H., M.H.',
+        '2026-12-02',
+      ],
+      [
+        'log-002',
+        'room-102',
+        '028/LDD-CORP/JMT/2026',
+        'Rapat negosiasi klausul ganti rugi bersama tim legal Consortium Solarindo.',
+        2.0,
+        1,
+        'Sari Kusuma, S.H., M.Kn.',
+        '2026-12-02',
+      ],
+    ];
+
+    await this.pool.query(
+      `INSERT INTO work_logs (id, room_id, case_number, activity, hours, billable, author_name, work_date)
+       VALUES ?`,
+      [logs]
+    );
+
+    const meetings = [
+      [
+        'JMT-RAPAT-PARTNER',
+        'Rapat Internal Partner & Pengacara Jamtara',
+        'Dr. Hendra Wijaya, S.H., LL.M.',
+        'Rapat Internal Firma',
+        1,
+      ],
+      [
+        'JMT-SIDANG-01',
+        'Koordinasi Persiapan Sidang & Klien VIP',
+        'Budi Santoso, S.H., M.H.',
+        'Konsultasi Klien',
+        1,
+      ],
+      [
+        'JMT-MEDIASI-02',
+        'Ruang Mediasi & Negosiasi Kontrak Korporasi',
+        'Sari Kusuma, S.H., M.Kn.',
+        'Mediasi & Negosiasi',
+        0,
+      ],
+    ];
+
+    await this.pool.query(
+      `INSERT INTO meeting_rooms (id, title, host_name, category, is_confidential)
+       VALUES ?`,
+      [meetings]
+    );
   }
 
   sanitizeUser(user) {
@@ -282,65 +322,104 @@ export class JamtaraStore {
       title: user.title,
       nia: user.nia,
       division: user.division,
-      roomId: user.roomId || null,
-      avatarColor: user.avatarColor,
+      roomId: user.room_id || null,
+      avatarColor: user.avatar_color,
     };
   }
 
-  authenticate(username, password) {
+  async authenticate(username, password) {
     const normalized = String(username || '').trim().toLowerCase();
-    const user = this.state.users.find((u) => u.username.toLowerCase() === normalized);
-    if (!user || !verifySecret(String(password || ''), user.passwordHash)) {
+    const [rows] = await this.pool.query('SELECT * FROM users WHERE LOWER(username) = ? LIMIT 1', [
+      normalized,
+    ]);
+    const user = rows[0];
+    if (!user || !verifySecret(String(password || ''), user.password_hash)) {
       return null;
     }
+
     const token = crypto.randomBytes(24).toString('hex');
-    this.sessions.set(token, {
-      userId: user.id,
-      unlockedRooms: new Set(),
-      createdAt: Date.now(),
-    });
+    await this.pool.query(
+      'INSERT INTO user_sessions (token, user_id, unlocked_rooms_json) VALUES (?, ?, ?)',
+      [token, user.id, JSON.stringify([])]
+    );
+
     return {
       token,
       user: this.sanitizeUser(user),
     };
   }
 
-  getSession(token) {
+  async getSession(token) {
     if (!token) return null;
-    const session = this.sessions.get(token);
-    if (!session) return null;
-    const user = this.state.users.find((u) => u.id === session.userId);
-    if (!user) return null;
-    return { session, user };
+    const [rows] = await this.pool.query(
+      `SELECT s.token, s.unlocked_rooms_json, u.*
+       FROM user_sessions s
+       JOIN users u ON u.id = s.user_id
+       WHERE s.token = ?
+       LIMIT 1`,
+      [token]
+    );
+    const row = rows[0];
+    if (!row) return null;
+
+    let unlockedArr = [];
+    try {
+      unlockedArr = JSON.parse(row.unlocked_rooms_json || '[]');
+    } catch {
+      unlockedArr = [];
+    }
+
+    return {
+      session: {
+        token: row.token,
+        userId: row.id,
+        unlockedRooms: new Set(unlockedArr),
+      },
+      user: row,
+    };
   }
 
-  logout(token) {
-    this.sessions.delete(token);
+  async logout(token) {
+    await this.pool.query('DELETE FROM user_sessions WHERE token = ?', [token]);
   }
 
-  listRoomsForUser(sessionInfo) {
+  async saveUnlockedRooms(session) {
+    await this.pool.query('UPDATE user_sessions SET unlocked_rooms_json = ? WHERE token = ?', [
+      JSON.stringify(Array.from(session.unlockedRooms)),
+      session.token,
+    ]);
+  }
+
+  async listRoomsForUser(sessionInfo) {
     const { session, user } = sessionInfo;
     const isHead = user.role === 'KEPALA_PENGACARA';
-    return this.state.rooms.map((room) => {
-      const owner = this.state.users.find((u) => u.id === room.ownerId);
-      const roomCases = this.state.cases.filter((c) => c.roomId === room.id);
-      const roomDrafts = this.state.drafts.filter((d) => d.roomId === room.id);
-      const pendingReviewCount = roomDrafts.filter((d) => d.reviewStatus === 'Menunggu Review').length;
+
+    const [rooms] = await this.pool.query(
+      `SELECT r.*, u.name AS owner_name, u.title AS owner_title, u.nia AS owner_nia, u.avatar_color AS owner_avatar_color,
+        (SELECT COUNT(*) FROM legal_cases c WHERE c.room_id = r.id) AS case_count,
+        (SELECT COUNT(*) FROM legal_drafts d WHERE d.room_id = r.id) AS draft_count,
+        (SELECT COUNT(*) FROM legal_drafts d WHERE d.room_id = r.id AND d.review_status = 'Menunggu Review') AS pending_review_count
+       FROM lawyer_rooms r
+       JOIN users u ON u.id = r.owner_id
+       ORDER BY r.room_number ASC`
+    );
+
+    return rooms.map((room) => {
       const isUnlocked = isHead || session.unlockedRooms.has(room.id);
       return {
         id: room.id,
-        roomNumber: room.roomNumber,
+        roomNumber: room.room_number,
         name: room.name,
         division: room.division,
         description: room.description,
-        ownerId: room.ownerId,
-        ownerName: owner ? owner.name : 'Advokat Jamtara',
-        ownerTitle: owner ? owner.title : '',
-        ownerNia: owner ? owner.nia : '',
-        ownerAvatarColor: owner ? owner.avatarColor : '#1e3a5f',
-        caseCount: roomCases.length,
-        draftCount: roomDrafts.length,
-        pendingReviewCount,
+        ownerId: room.owner_id,
+        ownerName: room.owner_name,
+        ownerTitle: room.owner_title,
+        ownerNia: room.owner_nia,
+        ownerAvatarColor: room.owner_avatar_color,
+        caseCount: Number(room.case_count),
+        draftCount: Number(room.draft_count),
+        pendingReviewCount: Number(room.pending_review_count),
         isUnlocked,
         requiresPassword: !isHead,
         canBypassWithoutPassword: isHead,
@@ -348,16 +427,19 @@ export class JamtaraStore {
     });
   }
 
-  enterRoom(sessionInfo, roomId, password) {
+  async enterRoom(sessionInfo, roomId, password) {
     const { session, user } = sessionInfo;
-    const room = this.state.rooms.find((r) => r.id === roomId);
+    const [rows] = await this.pool.query('SELECT * FROM lawyer_rooms WHERE id = ? LIMIT 1', [
+      roomId,
+    ]);
+    const room = rows[0];
     if (!room) {
       return { ok: false, status: 404, error: 'Ruang kerja tidak ditemukan.' };
     }
 
-    // Kepala Pengacara enters any lawyer room without needing a password
     if (user.role === 'KEPALA_PENGACARA') {
       session.unlockedRooms.add(room.id);
+      await this.saveUnlockedRooms(session);
       return {
         ok: true,
         accessMode: 'BYPASS_KEPALA_PENGACARA',
@@ -365,8 +447,7 @@ export class JamtaraStore {
       };
     }
 
-    // Regular lawyer must provide the room's workspace password
-    if (!password || !verifySecret(String(password), room.roomPasswordHash)) {
+    if (!password || !verifySecret(String(password), room.room_password_hash)) {
       return {
         ok: false,
         status: 403,
@@ -375,6 +456,7 @@ export class JamtaraStore {
     }
 
     session.unlockedRooms.add(room.id);
+    await this.saveUnlockedRooms(session);
     return {
       ok: true,
       accessMode: 'PASSWORD_VERIFIED',
@@ -388,36 +470,96 @@ export class JamtaraStore {
     return session.unlockedRooms.has(roomId);
   }
 
-  getRoomWorkspace(sessionInfo, roomId) {
-    const room = this.state.rooms.find((r) => r.id === roomId);
+  async getRoomWorkspace(sessionInfo, roomId) {
+    const [roomRows] = await this.pool.query(
+      `SELECT r.*, u.name AS owner_name, u.title AS owner_title, u.nia AS owner_nia
+       FROM lawyer_rooms r
+       JOIN users u ON u.id = r.owner_id
+       WHERE r.id = ? LIMIT 1`,
+      [roomId]
+    );
+    const room = roomRows[0];
     if (!room) return null;
-    const owner = this.state.users.find((u) => u.id === room.ownerId);
+
+    const [caseRows] = await this.pool.query(
+      'SELECT * FROM legal_cases WHERE room_id = ? ORDER BY created_at DESC',
+      [roomId]
+    );
+    const [draftRows] = await this.pool.query(
+      'SELECT * FROM legal_drafts WHERE room_id = ? ORDER BY updated_at DESC',
+      [roomId]
+    );
+    const [logRows] = await this.pool.query(
+      'SELECT * FROM work_logs WHERE room_id = ? ORDER BY work_date DESC, created_at DESC',
+      [roomId]
+    );
+
     const isHead = sessionInfo.user.role === 'KEPALA_PENGACARA';
     return {
       room: {
         id: room.id,
-        roomNumber: room.roomNumber,
+        roomNumber: room.room_number,
         name: room.name,
         division: room.division,
         description: room.description,
-        ownerId: room.ownerId,
-        ownerName: owner ? owner.name : 'Advokat Jamtara',
-        ownerTitle: owner ? owner.title : '',
-        ownerNia: owner ? owner.nia : '',
+        ownerId: room.owner_id,
+        ownerName: room.owner_name,
+        ownerTitle: room.owner_title,
+        ownerNia: room.owner_nia,
       },
       accessMode: isHead ? 'BYPASS_KEPALA_PENGACARA' : 'PASSWORD_VERIFIED',
-      cases: this.state.cases.filter((c) => c.roomId === roomId),
-      drafts: this.state.drafts.filter((d) => d.roomId === roomId),
-      workLogs: this.state.workLogs.filter((l) => l.roomId === roomId),
+      cases: caseRows.map((c) => ({
+        id: c.id,
+        roomId: c.room_id,
+        caseNumber: c.case_number,
+        clientName: c.client_name,
+        opposingParty: c.opposing_party,
+        category: c.category,
+        court: c.court,
+        status: c.status,
+        nextHearingDate: c.next_hearing_date,
+        disputeValue: c.dispute_value,
+        summary: c.summary,
+        createdAt: c.created_at,
+        updatedBy: c.updated_by,
+      })),
+      drafts: draftRows.map((d) => ({
+        id: d.id,
+        roomId: d.room_id,
+        caseId: d.case_id,
+        title: d.title,
+        docType: d.doc_type,
+        legalBasis: d.legal_basis,
+        content: d.content,
+        evidenceList: d.evidence_list,
+        reviewStatus: d.review_status,
+        headLawyerNote: d.head_lawyer_note,
+        authorName: d.author_name,
+        updatedAt: d.updated_at,
+      })),
+      workLogs: logRows.map((l) => ({
+        id: l.id,
+        roomId: l.room_id,
+        caseNumber: l.case_number,
+        activity: l.activity,
+        hours: Number(l.hours),
+        billable: Boolean(l.billable),
+        authorName: l.author_name,
+        date: l.work_date,
+      })),
     };
   }
 
-  changeRoomPassword(sessionInfo, roomId, newPassword) {
-    const room = this.state.rooms.find((r) => r.id === roomId);
+  async changeRoomPassword(sessionInfo, roomId, newPassword) {
+    const [rows] = await this.pool.query('SELECT * FROM lawyer_rooms WHERE id = ? LIMIT 1', [
+      roomId,
+    ]);
+    const room = rows[0];
     if (!room) return { ok: false, status: 404, error: 'Ruangan tidak ditemukan.' };
+
     const isHead = sessionInfo.user.role === 'KEPALA_PENGACARA';
     const isOwnerWithAccess =
-      sessionInfo.user.id === room.ownerId && sessionInfo.session.unlockedRooms.has(roomId);
+      sessionInfo.user.id === room.owner_id && sessionInfo.session.unlockedRooms.has(roomId);
     if (!isHead && !isOwnerWithAccess) {
       return {
         ok: false,
@@ -428,148 +570,299 @@ export class JamtaraStore {
     if (!newPassword || String(newPassword).trim().length < 4) {
       return { ok: false, status: 400, error: 'Sandi baru minimal 4 karakter.' };
     }
-    room.roomPasswordHash = hashSecret(String(newPassword).trim());
-    this.save();
+
+    await this.pool.query('UPDATE lawyer_rooms SET room_password_hash = ? WHERE id = ?', [
+      hashSecret(String(newPassword).trim()),
+      roomId,
+    ]);
     return { ok: true };
   }
 
-  addCase(sessionInfo, roomId, payload) {
-    const newCase = {
-      id: `case-${crypto.randomUUID().slice(0, 8)}`,
+  async addCase(sessionInfo, roomId, payload) {
+    const id = `case-${crypto.randomUUID().slice(0, 8)}`;
+    const caseNumber =
+      String(payload.caseNumber || '').trim() || `REG-${Date.now().toString().slice(-5)}/JMT/2026`;
+    const clientName = String(payload.clientName || '').trim();
+    const opposingParty = String(payload.opposingParty || '').trim() || '-';
+    const category = String(payload.category || 'Perdata').trim();
+    const court = String(payload.court || 'PN Jakarta Pusat').trim();
+    const status = String(payload.status || 'Konsultasi Awal').trim();
+    const nextHearingDate = String(payload.nextHearingDate || '').trim();
+    const disputeValue = String(payload.disputeValue || '-').trim();
+    const summary = String(payload.summary || '').trim();
+
+    await this.pool.query(
+      `INSERT INTO legal_cases (id, room_id, case_number, client_name, opposing_party, category, court, status, next_hearing_date, dispute_value, summary, updated_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        id,
+        roomId,
+        caseNumber,
+        clientName,
+        opposingParty,
+        category,
+        court,
+        status,
+        nextHearingDate,
+        disputeValue,
+        summary,
+        sessionInfo.user.name,
+      ]
+    );
+
+    return {
+      id,
       roomId,
-      caseNumber: String(payload.caseNumber || '').trim() || `REG-${Date.now().toString().slice(-5)}/JMT/2026`,
-      clientName: String(payload.clientName || '').trim(),
-      opposingParty: String(payload.opposingParty || '').trim() || '-',
-      category: String(payload.category || 'Perdata').trim(),
-      court: String(payload.court || 'PN Jakarta Pusat').trim(),
-      status: String(payload.status || 'Konsultasi Awal').trim(),
-      nextHearingDate: String(payload.nextHearingDate || '').trim(),
-      disputeValue: String(payload.disputeValue || '-').trim(),
-      summary: String(payload.summary || '').trim(),
+      caseNumber,
+      clientName,
+      opposingParty,
+      category,
+      court,
+      status,
+      nextHearingDate,
+      disputeValue,
+      summary,
       createdAt: new Date().toISOString(),
       updatedBy: sessionInfo.user.name,
     };
-    this.state.cases.unshift(newCase);
-    this.save();
-    return newCase;
   }
 
-  updateCaseStatus(caseId, status) {
-    const found = this.state.cases.find((c) => c.id === caseId);
-    if (!found) return null;
-    found.status = status;
-    this.save();
-    return found;
+  async updateCaseStatus(caseId, status) {
+    const [result] = await this.pool.query('UPDATE legal_cases SET status = ? WHERE id = ?', [
+      status,
+      caseId,
+    ]);
+    if (result.affectedRows === 0) return null;
+    const [rows] = await this.pool.query('SELECT * FROM legal_cases WHERE id = ? LIMIT 1', [
+      caseId,
+    ]);
+    const c = rows[0];
+    return {
+      id: c.id,
+      roomId: c.room_id,
+      caseNumber: c.case_number,
+      clientName: c.client_name,
+      opposingParty: c.opposing_party,
+      category: c.category,
+      court: c.court,
+      status: c.status,
+      nextHearingDate: c.next_hearing_date,
+      disputeValue: c.dispute_value,
+      summary: c.summary,
+      createdAt: c.created_at,
+      updatedBy: c.updated_by,
+    };
   }
 
-  addDraft(sessionInfo, roomId, payload) {
-    const newDraft = {
-      id: `draft-${crypto.randomUUID().slice(0, 8)}`,
+  async addDraft(sessionInfo, roomId, payload) {
+    const id = `draft-${crypto.randomUUID().slice(0, 8)}`;
+    const title = String(payload.title || '').trim();
+    const docType = String(payload.docType || 'Legal Opinion').trim();
+    const legalBasis = String(payload.legalBasis || '').trim();
+    const content = String(payload.content || '').trim();
+    const evidenceList = String(payload.evidenceList || '').trim();
+    const reviewStatus = payload.submitForReview ? 'Menunggu Review' : 'Draft';
+
+    await this.pool.query(
+      `INSERT INTO legal_drafts (id, room_id, case_id, title, doc_type, legal_basis, content, evidence_list, review_status, head_lawyer_note, author_name)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        id,
+        roomId,
+        payload.caseId || null,
+        title,
+        docType,
+        legalBasis,
+        content,
+        evidenceList,
+        reviewStatus,
+        '',
+        sessionInfo.user.name,
+      ]
+    );
+
+    return {
+      id,
       roomId,
       caseId: payload.caseId || null,
-      title: String(payload.title || '').trim(),
-      docType: String(payload.docType || 'Legal Opinion').trim(),
-      legalBasis: String(payload.legalBasis || '').trim(),
-      content: String(payload.content || '').trim(),
-      evidenceList: String(payload.evidenceList || '').trim(),
-      reviewStatus: payload.submitForReview ? 'Menunggu Review' : 'Draft',
+      title,
+      docType,
+      legalBasis,
+      content,
+      evidenceList,
+      reviewStatus,
       headLawyerNote: '',
       authorName: sessionInfo.user.name,
       updatedAt: new Date().toISOString(),
     };
-    this.state.drafts.unshift(newDraft);
-    this.save();
-    return newDraft;
   }
 
-  reviewDraft(draftId, reviewStatus, headLawyerNote) {
-    const draft = this.state.drafts.find((d) => d.id === draftId);
-    if (!draft) return null;
-    draft.reviewStatus = reviewStatus;
-    draft.headLawyerNote = String(headLawyerNote || '').trim();
-    draft.updatedAt = new Date().toISOString();
-    this.save();
-    return draft;
-  }
-
-  addWorkLog(sessionInfo, roomId, payload) {
-    const newLog = {
-      id: `log-${crypto.randomUUID().slice(0, 8)}`,
-      roomId,
-      caseNumber: String(payload.caseNumber || 'Umum').trim(),
-      activity: String(payload.activity || '').trim(),
-      hours: Number(payload.hours) || 1,
-      billable: Boolean(payload.billable ?? true),
-      authorName: sessionInfo.user.name,
-      date: String(payload.date || new Date().toISOString().slice(0, 10)),
+  async reviewDraft(draftId, reviewStatus, headLawyerNote) {
+    const [result] = await this.pool.query(
+      'UPDATE legal_drafts SET review_status = ?, head_lawyer_note = ? WHERE id = ?',
+      [reviewStatus, String(headLawyerNote || '').trim(), draftId]
+    );
+    if (result.affectedRows === 0) return null;
+    const [rows] = await this.pool.query('SELECT * FROM legal_drafts WHERE id = ? LIMIT 1', [
+      draftId,
+    ]);
+    const d = rows[0];
+    return {
+      id: d.id,
+      roomId: d.room_id,
+      caseId: d.case_id,
+      title: d.title,
+      docType: d.doc_type,
+      legalBasis: d.legal_basis,
+      content: d.content,
+      evidenceList: d.evidence_list,
+      reviewStatus: d.review_status,
+      headLawyerNote: d.head_lawyer_note,
+      authorName: d.author_name,
+      updatedAt: d.updated_at,
     };
-    this.state.workLogs.unshift(newLog);
-    this.save();
-    return newLog;
   }
 
-  getHeadOverview() {
-    const rooms = this.state.rooms.map((room) => {
-      const owner = this.state.users.find((u) => u.id === room.ownerId);
-      const cases = this.state.cases.filter((c) => c.roomId === room.id);
-      const drafts = this.state.drafts.filter((d) => d.roomId === room.id);
-      const logs = this.state.workLogs.filter((l) => l.roomId === room.id);
-      return {
-        id: room.id,
-        roomNumber: room.roomNumber,
-        name: room.name,
-        division: room.division,
-        ownerName: owner?.name || '',
-        ownerTitle: owner?.title || '',
-        caseCount: cases.length,
-        draftCount: drafts.length,
-        pendingReviewCount: drafts.filter((d) => d.reviewStatus === 'Menunggu Review').length,
-        totalBillableHours: logs.filter((l) => l.billable).reduce((acc, item) => acc + item.hours, 0),
-      };
-    });
+  async addWorkLog(sessionInfo, roomId, payload) {
+    const id = `log-${crypto.randomUUID().slice(0, 8)}`;
+    const caseNumber = String(payload.caseNumber || 'Umum').trim();
+    const activity = String(payload.activity || '').trim();
+    const hours = Number(payload.hours) || 1;
+    const billable = Boolean(payload.billable ?? true);
+    const workDate = String(payload.date || new Date().toISOString().slice(0, 10));
 
-    const pendingDrafts = this.state.drafts
-      .filter((d) => d.reviewStatus === 'Menunggu Review' || d.reviewStatus === 'Revisi')
-      .map((d) => {
-        const room = this.state.rooms.find((r) => r.id === d.roomId);
-        return {
-          ...d,
-          roomName: room?.name || d.roomId,
-          roomNumber: room?.roomNumber || '',
-        };
-      });
+    await this.pool.query(
+      `INSERT INTO work_logs (id, room_id, case_number, activity, hours, billable, author_name, work_date)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [id, roomId, caseNumber, activity, hours, billable ? 1 : 0, sessionInfo.user.name, workDate]
+    );
 
     return {
-      totalCases: this.state.cases.length,
-      totalDrafts: this.state.drafts.length,
-      pendingReviewCount: this.state.drafts.filter((d) => d.reviewStatus === 'Menunggu Review').length,
-      rooms,
-      pendingDrafts,
+      id,
+      roomId,
+      caseNumber,
+      activity,
+      hours,
+      billable,
+      authorName: sessionInfo.user.name,
+      date: workDate,
     };
   }
 
-  listMeetingRooms() {
-    return this.state.meetingRooms;
+  async getHeadOverview() {
+    const [rooms] = await this.pool.query(
+      `SELECT r.id, r.room_number, r.name, r.division, u.name AS owner_name, u.title AS owner_title,
+        (SELECT COUNT(*) FROM legal_cases c WHERE c.room_id = r.id) AS case_count,
+        (SELECT COUNT(*) FROM legal_drafts d WHERE d.room_id = r.id) AS draft_count,
+        (SELECT COUNT(*) FROM legal_drafts d WHERE d.room_id = r.id AND d.review_status = 'Menunggu Review') AS pending_review_count,
+        (SELECT COALESCE(SUM(w.hours), 0) FROM work_logs w WHERE w.room_id = r.id AND w.billable = 1) AS total_billable_hours
+       FROM lawyer_rooms r
+       JOIN users u ON u.id = r.owner_id
+       ORDER BY r.room_number ASC`
+    );
+
+    const [totals] = await this.pool.query(
+      `SELECT
+        (SELECT COUNT(*) FROM legal_cases) AS total_cases,
+        (SELECT COUNT(*) FROM legal_drafts) AS total_drafts,
+        (SELECT COUNT(*) FROM legal_drafts WHERE review_status = 'Menunggu Review') AS pending_review_count`
+    );
+
+    const [pendingDrafts] = await this.pool.query(
+      `SELECT d.*, r.name AS room_name, r.room_number
+       FROM legal_drafts d
+       JOIN lawyer_rooms r ON r.id = d.room_id
+       WHERE d.review_status IN ('Menunggu Review', 'Revisi')
+       ORDER BY d.updated_at DESC`
+    );
+
+    return {
+      totalCases: Number(totals[0].total_cases),
+      totalDrafts: Number(totals[0].total_drafts),
+      pendingReviewCount: Number(totals[0].pending_review_count),
+      rooms: rooms.map((r) => ({
+        id: r.id,
+        roomNumber: r.room_number,
+        name: r.name,
+        division: r.division,
+        ownerName: r.owner_name,
+        ownerTitle: r.owner_title,
+        caseCount: Number(r.case_count),
+        draftCount: Number(r.draft_count),
+        pendingReviewCount: Number(r.pending_review_count),
+        totalBillableHours: Number(r.total_billable_hours),
+      })),
+      pendingDrafts: pendingDrafts.map((d) => ({
+        id: d.id,
+        roomId: d.room_id,
+        caseId: d.case_id,
+        title: d.title,
+        docType: d.doc_type,
+        legalBasis: d.legal_basis,
+        content: d.content,
+        evidenceList: d.evidence_list,
+        reviewStatus: d.review_status,
+        headLawyerNote: d.head_lawyer_note,
+        authorName: d.author_name,
+        updatedAt: d.updated_at,
+        roomName: d.room_name,
+        roomNumber: d.room_number,
+      })),
+    };
   }
 
-  createMeetingRoom(sessionInfo, payload) {
+  async listMeetingRooms() {
+    const [rows] = await this.pool.query('SELECT * FROM meeting_rooms ORDER BY created_at DESC');
+    return rows.map((m) => ({
+      id: m.id,
+      title: m.title,
+      hostName: m.host_name,
+      category: m.category,
+      isConfidential: Boolean(m.is_confidential),
+      createdAt: m.created_at,
+    }));
+  }
+
+  async createMeetingRoom(sessionInfo, payload) {
     const rawCode = String(payload.id || '')
       .trim()
       .toUpperCase()
       .replace(/[^A-Z0-9-]/g, '');
-    const id = rawCode || `JMT-${crypto.randomBytes(2).toString('hex').toUpperCase()}-${Date.now().toString().slice(-3)}`;
-    const existing = this.state.meetingRooms.find((m) => m.id === id);
-    if (existing) return existing;
-    const room = {
+    const id =
+      rawCode || `JMT-${crypto.randomBytes(2).toString('hex').toUpperCase()}-${Date.now().toString().slice(-3)}`;
+
+    const [existing] = await this.pool.query('SELECT * FROM meeting_rooms WHERE id = ? LIMIT 1', [
       id,
-      title: String(payload.title || 'Rapat Hukum Jamtara').trim(),
+    ]);
+    if (existing[0]) {
+      const m = existing[0];
+      return {
+        id: m.id,
+        title: m.title,
+        hostName: m.host_name,
+        category: m.category,
+        isConfidential: Boolean(m.is_confidential),
+        createdAt: m.created_at,
+      };
+    }
+
+    const title = String(payload.title || 'Rapat Hukum Jamtara').trim();
+    const category = String(payload.category || 'Koordinasi Perkara').trim();
+    const isConfidential = Boolean(payload.isConfidential ?? true);
+
+    await this.pool.query(
+      `INSERT INTO meeting_rooms (id, title, host_name, category, is_confidential)
+       VALUES (?, ?, ?, ?, ?)`,
+      [id, title, sessionInfo.user.name, category, isConfidential ? 1 : 0]
+    );
+
+    return {
+      id,
+      title,
       hostName: sessionInfo.user.name,
-      category: String(payload.category || 'Koordinasi Perkara').trim(),
-      isConfidential: Boolean(payload.isConfidential ?? true),
+      category,
+      isConfidential,
       createdAt: new Date().toISOString(),
     };
-    this.state.meetingRooms.unshift(room);
-    this.save();
-    return room;
   }
 }
