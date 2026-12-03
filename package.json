@@ -1,0 +1,33 @@
+{
+  "name": "jamtara-law-office",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Aplikasi Office Kantor Hukum Jamtara - Ruang Kerja Pengacara, Supervisi Kepala Pengacara, dan Ruang Meeting Virtual",
+  "scripts": {
+    "dev": "concurrently -n API,WEB -c blue,gold \"node server/index.mjs\" \"vite\"",
+    "dev:server": "node server/index.mjs",
+    "dev:web": "vite",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "start": "node server/index.mjs"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "lucide-react": "^0.468.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.0.0",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "concurrently": "^9.1.0",
+    "tailwindcss": "^4.0.0",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.5"
+  }
+}

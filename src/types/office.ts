@@ -1,0 +1,126 @@
+export type UserRole = 'KEPALA_PENGACARA' | 'PENGACARA';
+
+export interface UserProfile {
+  id: string;
+  username: string;
+  name: string;
+  role: UserRole;
+  title: string;
+  nia: string;
+  division: string;
+  roomId: string | null;
+  avatarColor: string;
+}
+
+export interface LawyerRoomSummary {
+  id: string;
+  roomNumber: string;
+  name: string;
+  division: string;
+  description: string;
+  ownerId: string;
+  ownerName: string;
+  ownerTitle: string;
+  ownerNia: string;
+  ownerAvatarColor: string;
+  caseCount: number;
+  draftCount: number;
+  pendingReviewCount: number;
+  isUnlocked: boolean;
+  requiresPassword: boolean;
+  canBypassWithoutPassword: boolean;
+}
+
+export interface LegalCase {
+  id: string;
+  roomId: string;
+  caseNumber: string;
+  clientName: string;
+  opposingParty: string;
+  category: string;
+  court: string;
+  status: string;
+  nextHearingDate: string;
+  disputeValue: string;
+  summary: string;
+  createdAt: string;
+  updatedBy: string;
+}
+
+export interface LegalDraft {
+  id: string;
+  roomId: string;
+  caseId: string | null;
+  title: string;
+  docType: string;
+  legalBasis: string;
+  content: string;
+  evidenceList: string;
+  reviewStatus: 'Draft' | 'Menunggu Review' | 'Disetujui' | 'Revisi';
+  headLawyerNote: string;
+  authorName: string;
+  updatedAt: string;
+}
+
+export interface WorkLog {
+  id: string;
+  roomId: string;
+  caseNumber: string;
+  activity: string;
+  hours: number;
+  billable: boolean;
+  authorName: string;
+  date: string;
+}
+
+export interface RoomWorkspace {
+  room: {
+    id: string;
+    roomNumber: string;
+    name: string;
+    division: string;
+    description: string;
+    ownerId: string;
+    ownerName: string;
+    ownerTitle: string;
+    ownerNia: string;
+  };
+  accessMode: 'BYPASS_KEPALA_PENGACARA' | 'PASSWORD_VERIFIED';
+  cases: LegalCase[];
+  drafts: LegalDraft[];
+  workLogs: WorkLog[];
+}
+
+export interface HeadOverview {
+  totalCases: number;
+  totalDrafts: number;
+  pendingReviewCount: number;
+  rooms: Array<{
+    id: string;
+    roomNumber: string;
+    name: string;
+    division: string;
+    ownerName: string;
+    ownerTitle: string;
+    caseCount: number;
+    draftCount: number;
+    pendingReviewCount: number;
+    totalBillableHours: number;
+  }>;
+  pendingDrafts: Array<
+    LegalDraft & {
+      roomName: string;
+      roomNumber: string;
+    }
+  >;
+}
+
+export interface MeetingRoomMeta {
+  id: string;
+  title: string;
+  hostName: string;
+  category: string;
+  isConfidential: boolean;
+  createdAt: string;
+  activeParticipants: number;
+}

@@ -1,0 +1,14 @@
+# Dependencies & build
+node_modules/
+dist/
+.vite/
+
+# Agent / editor tooling (excluded per user request)
+.agents/
+.gemini/
+
+# Runtime / environment
+.env
+.env.local
+server/data/runtime-store.json
+*.log

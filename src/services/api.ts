@@ -1,0 +1,124 @@
+import type {
+  HeadOverview,
+  LegalCase,
+  LegalDraft,
+  LawyerRoomSummary,
+  MeetingRoomMeta,
+  RoomWorkspace,
+  UserProfile,
+  WorkLog,
+} from '../types/office';
+
+const TOKEN_KEY = 'jamtara_office_token';
+
+export function getStoredToken(): string | null {
+  return localStorage.getItem(TOKEN_KEY);
+}
+
+export function setStoredToken(token: string | null) {
+  if (token) {
+    localStorage.setItem(TOKEN_KEY, token);
+  } else {
+    localStorage.removeItem(TOKEN_KEY);
+  }
+}
+
+async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const token = getStoredToken();
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...(options.headers as Record<string, string> | undefined),
+  };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  const res = await fetch(path, { ...options, headers });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || `Permintaan gagal (${res.status})`);
+  }
+  return data as T;
+}
+
+export const api = {
+  login(username: string, password: string) {
+    return request<{ token: string; user: UserProfile }>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
+    });
+  },
+  me() {
+    return request<{ user: UserProfile }>('/api/auth/me');
+  },
+  logout() {
+    return request<{ ok: boolean }>('/api/auth/logout', { method: 'POST' });
+  },
+  getRooms() {
+    return request<{ rooms: LawyerRoomSummary[] }>('/api/rooms');
+  },
+  enterRoom(roomId: string, password?: string) {
+    return request<{
+      granted: boolean;
+      accessMode: 'BYPASS_KEPALA_PENGACARA' | 'PASSWORD_VERIFIED';
+      message: string;
+      workspace: RoomWorkspace;
+    }>(`/api/rooms/${roomId}/enter`, {
+      method: 'POST',
+      body: JSON.stringify({ password }),
+    });
+  },
+  getWorkspace(roomId: string) {
+    return request<{ workspace: RoomWorkspace }>(`/api/rooms/${roomId}/workspace`);
+  },
+  changeRoomPassword(roomId: string, newPassword: string) {
+    return request<{ ok: boolean; message: string }>(`/api/rooms/${roomId}/change-password`, {
+      method: 'POST',
+      body: JSON.stringify({ newPassword }),
+    });
+  },
+  createCase(roomId: string, payload: Partial<LegalCase>) {
+    return request<{ caseItem: LegalCase }>(`/api/rooms/${roomId}/cases`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  updateCaseStatus(caseId: string, status: string) {
+    return request<{ caseItem: LegalCase }>(`/api/cases/${caseId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    });
+  },
+  createDraft(
+    roomId: string,
+    payload: Partial<LegalDraft> & { submitForReview?: boolean }
+  ) {
+    return request<{ draft: LegalDraft }>(`/api/rooms/${roomId}/drafts`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  reviewDraft(draftId: string, reviewStatus: LegalDraft['reviewStatus'], headLawyerNote: string) {
+    return request<{ draft: LegalDraft }>(`/api/drafts/${draftId}/review`, {
+      method: 'POST',
+      body: JSON.stringify({ reviewStatus, headLawyerNote }),
+    });
+  },
+  createWorkLog(roomId: string, payload: Partial<WorkLog>) {
+    return request<{ log: WorkLog }>(`/api/rooms/${roomId}/logs`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  getHeadOverview() {
+    return request<{ overview: HeadOverview }>('/api/head/overview');
+  },
+  getMeetings() {
+    return request<{ meetings: MeetingRoomMeta[] }>('/api/meetings');
+  },
+  createMeeting(payload: { id?: string; title: string; category?: string; isConfidential?: boolean }) {
+    return request<{ meeting: MeetingRoomMeta }>('/api/meetings', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+};
