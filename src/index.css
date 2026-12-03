@@ -13,8 +13,8 @@
 
   body {
     font-family: var(--font-sans);
-    background-color: #f7f4ec;
-    color: #0f1f38;
+    background-color: #f8fafc;
+    color: #0b182b;
   }
 }
 
@@ -26,17 +26,16 @@
   font-family: var(--font-mono);
 }
 
-/* Subtle fixed editorial paper grain overlay */
+/* Subtle fixed texture */
 .jamtara-grain {
   position: fixed;
   inset: 0;
   z-index: 40;
   pointer-events: none;
-  opacity: 0.025;
+  opacity: 0.02;
   background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
-/* Custom subtle scrollbars */
 ::-webkit-scrollbar {
   width: 7px;
   height: 7px;
@@ -45,9 +44,9 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(15, 31, 56, 0.18);
+  background: rgba(11, 24, 43, 0.2);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(15, 31, 56, 0.32);
+  background: rgba(11, 24, 43, 0.35);
 }

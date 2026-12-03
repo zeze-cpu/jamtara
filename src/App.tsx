@@ -159,7 +159,7 @@ export const App: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F7F4EC]">
+    <div className="min-h-screen flex flex-col bg-[#F8FAFC]">
       <TopNavbar
         user={user}
         activeTab={activeTab}

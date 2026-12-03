@@ -1,12 +1,12 @@
 import React from 'react';
 import {
-  Scale,
   Building2,
   ShieldCheck,
   Video,
   LogOut,
   Briefcase,
 } from 'lucide-react';
+import { JamtaraCrest } from './JamtaraCrest';
 import type { UserProfile } from '../types/office';
 
 export type ActiveTab = 'directory' | 'workspace' | 'head-panel' | 'meeting';
@@ -29,7 +29,7 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({
   const isHead = user.role === 'KEPALA_PENGACARA';
 
   return (
-    <header className="sticky top-0 z-30 bg-[#0F1F38] text-white border-b border-[#B48A3E]/30 shadow-sm">
+    <header className="sticky top-0 z-30 bg-[#0B182B] text-white border-b border-[#38BDF8]/25 shadow-sm">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
         {/* Brand */}
         <button
@@ -37,15 +37,13 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({
           onClick={() => onSelectTab('directory')}
           className="flex items-center gap-3 text-left cursor-pointer group"
         >
-          <div className="w-9 h-9 rounded-lg bg-[#B48A3E] text-[#0F1F38] flex items-center justify-center shadow-inner group-hover:bg-[#C9A45C] transition">
-            <Scale className="w-5 h-5" />
-          </div>
+          <JamtaraCrest className="w-10 h-10 shrink-0 transition group-hover:scale-105" />
           <div>
             <div className="font-serif-legal text-lg font-semibold leading-none tracking-wide">
-              JAMTARA <span className="text-[#D9B46A] font-normal">LAW OFFICE</span>
+              KANTOR HUKUM <span className="text-[#38BDF8] font-normal">JAMTARA</span>
             </div>
             <div className="text-[11px] text-slate-300 mt-0.5 hidden sm:block">
-              Sistem Ruang Kerja Advokat &amp; Rapat Virtual
+              Portal Internal Advokat &amp; Ruang Gelar Perkara
             </div>
           </div>
         </button>

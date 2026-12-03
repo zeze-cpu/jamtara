@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Scale, ShieldCheck, KeyRound, Lock, ArrowRight, UserCheck, ArrowLeft } from 'lucide-react';
+import { ShieldCheck, KeyRound, Lock, ArrowRight, UserCheck, ArrowLeft } from 'lucide-react';
+import { JamtaraCrest } from './JamtaraCrest';
 import { api } from '../services/api';
 import type { UserProfile } from '../types/office';
 
@@ -81,15 +82,17 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({ onSuccess, onBackToLan
           }}
         />
         <div className="relative z-10">
-          <div className="inline-flex items-center gap-3 px-3.5 py-1.5 rounded-full border border-[#B48A3E]/40 bg-[#B48A3E]/10 text-[#E6C98A] text-xs font-medium tracking-wider uppercase mb-8">
-            <Scale className="w-3.5 h-3.5" />
-            Jamtara Legal Suite • Virtual Law Office
+          <div className="inline-flex items-center gap-3 px-3.5 py-1.5 rounded-full border border-[#38BDF8]/40 bg-[#0284C7]/15 text-[#7DD3FC] text-xs font-medium tracking-wider uppercase mb-6">
+            Fiat Justitia Et Pereat Mundus
           </div>
 
-          <h1 className="font-serif-legal text-4xl sm:text-5xl lg:text-6xl font-semibold tracking-tight leading-[1.08] text-white mb-6">
-            Kantor Hukum{' '}
-            <span className="text-[#D9B46A] italic font-medium">Jamtara</span>
-          </h1>
+          <div className="flex items-center gap-4 mb-5">
+            <JamtaraCrest className="w-16 h-16 shrink-0" />
+            <h1 className="font-serif-legal text-4xl sm:text-5xl font-semibold tracking-tight leading-[1.08] text-white">
+              Kantor Hukum{' '}
+              <span className="text-[#38BDF8] italic font-medium">Jamtara</span>
+            </h1>
+          </div>
           <p className="text-slate-300 text-base sm:text-lg max-w-xl leading-relaxed">
             Platform ruang kerja digital terpadu untuk advokat dan manajemen firma hukum.
             Setiap ruang pengacara dilindungi sandi pribadi, dengan otoritas supervisi langsung
@@ -123,7 +126,7 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({ onSuccess, onBackToLan
       </div>
 
       {/* Right Login Card */}
-      <div className="lg:w-5/12 bg-[#F7F4EC] text-[#0F1F38] p-6 sm:p-10 lg:p-14 flex flex-col justify-center">
+      <div className="lg:w-5/12 bg-[#F8FAFC] text-[#0B182B] p-6 sm:p-10 lg:p-14 flex flex-col justify-center">
         <div className="max-w-md w-full mx-auto">
           {onBackToLanding && (
             <button
@@ -188,7 +191,7 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({ onSuccess, onBackToLan
             <button
               type="submit"
               disabled={loading}
-              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#0F1F38] hover:bg-[#182E52] text-white font-semibold py-3.5 px-5 text-sm transition cursor-pointer disabled:opacity-60 shadow-sm"
+              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white font-semibold py-3.5 px-5 text-sm transition cursor-pointer disabled:opacity-60 shadow-sm"
             >
               {loading ? 'Memverifikasi Kredensial...' : 'Masuk ke Kantor Hukum Jamtara'}
               <ArrowRight className="w-4 h-4" />

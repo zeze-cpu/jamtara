@@ -12,11 +12,14 @@ export const Reveal: React.FC<RevealProps> = ({
   delayMs = 0,
 }) => {
   const ref = useRef<HTMLDivElement | null>(null);
-  const [visible, setVisible] = useState(false);
+  const [visible, setVisible] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  });
 
   useEffect(() => {
     const el = ref.current;
-    if (!el) return;
+    if (!el || visible) return;
 
     const observer = new IntersectionObserver(
       (entries) => {
@@ -32,14 +35,14 @@ export const Reveal: React.FC<RevealProps> = ({
 
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [visible]);
 
   return (
     <div
       ref={ref}
-      style={{ transitionDelay: `${delayMs}ms` }}
-      className={`transition-all duration-700 ease-[cubic-bezier(0.32,0.72,0,1)] will-change-transform ${
-        visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-10'
+      style={{ transitionDelay: visible ? `${delayMs}ms` : '0ms' }}
+      className={`transition-all duration-700 ease-[cubic-bezier(0.32,0.72,0,1)] ${
+        visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-10 will-change-transform'
       } ${className}`}
     >
       {children}
