@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { Scale, ShieldCheck, KeyRound, Lock, ArrowRight, UserCheck } from 'lucide-react';
+import { Scale, ShieldCheck, KeyRound, Lock, ArrowRight, UserCheck, ArrowLeft } from 'lucide-react';
 import { api } from '../services/api';
 import type { UserProfile } from '../types/office';
 
 interface LoginPortalProps {
   onSuccess: (token: string, user: UserProfile) => void;
+  onBackToLanding?: () => void;
 }
 
 const DEMO_ACCOUNTS = [
@@ -42,7 +43,7 @@ const DEMO_ACCOUNTS = [
   },
 ];
 
-export const LoginPortal: React.FC<LoginPortalProps> = ({ onSuccess }) => {
+export const LoginPortal: React.FC<LoginPortalProps> = ({ onSuccess, onBackToLanding }) => {
   const [username, setUsername] = useState('hendra.wijaya');
   const [password, setPassword] = useState('jamtara-kepala');
   const [loading, setLoading] = useState(false);
@@ -124,6 +125,16 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({ onSuccess }) => {
       {/* Right Login Card */}
       <div className="lg:w-5/12 bg-[#F7F4EC] text-[#0F1F38] p-6 sm:p-10 lg:p-14 flex flex-col justify-center">
         <div className="max-w-md w-full mx-auto">
+          {onBackToLanding && (
+            <button
+              type="button"
+              onClick={onBackToLanding}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-[#0F1F38] mb-6 cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              Kembali ke Beranda Jamtara
+            </button>
+          )}
           <div className="mb-7">
             <p className="text-xs font-semibold uppercase tracking-widest text-[#9A742E] mb-1.5">
               Gerbang Masuk Kantor

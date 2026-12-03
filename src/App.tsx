@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api, getStoredToken, setStoredToken } from './services/api';
+import { LandingPage } from './components/LandingPage';
 import { LoginPortal } from './components/LoginPortal';
 import { TopNavbar, type ActiveTab } from './components/TopNavbar';
 import { OfficeDirectory } from './components/OfficeDirectory';
@@ -17,6 +18,7 @@ import type {
 
 export const App: React.FC = () => {
   const [booting, setBooting] = useState(true);
+  const [showLoginPortal, setShowLoginPortal] = useState(false);
   const [user, setUser] = useState<UserProfile | null>(null);
   const [activeTab, setActiveTab] = useState<ActiveTab>('directory');
 
@@ -75,6 +77,7 @@ export const App: React.FC = () => {
     }
     setStoredToken(null);
     setUser(null);
+    setShowLoginPortal(false);
     setActiveWorkspace(null);
     setHeadOverview(null);
     setActiveTab('directory');
@@ -144,7 +147,15 @@ export const App: React.FC = () => {
   }
 
   if (!user) {
-    return <LoginPortal onSuccess={handleLoginSuccess} />;
+    if (!showLoginPortal) {
+      return <LandingPage onEnterPortal={() => setShowLoginPortal(true)} />;
+    }
+    return (
+      <LoginPortal
+        onSuccess={handleLoginSuccess}
+        onBackToLanding={() => setShowLoginPortal(false)}
+      />
+    );
   }
 
   return (
