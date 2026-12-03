@@ -17,7 +17,6 @@ import {
   LayoutGrid,
   Maximize2,
   Send,
-  Sparkles,
 } from 'lucide-react';
 import type { MeetingRoomMeta, UserProfile } from '../types/office';
 
@@ -815,9 +814,9 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
                   />
                 ) : (
                   <div className="flex-1 p-8 flex flex-col items-center justify-center text-center bg-gradient-to-br from-[#0F1F38] to-[#111827]">
-                    <Sparkles className="w-10 h-10 text-[#D9B46A] mb-3" />
+                    <MonitorUp className="w-10 h-10 text-slate-300 mb-3" />
                     <h3 className="font-serif-legal text-2xl font-semibold text-white">
-                      Presentasi Berkas Perkara — Kantor Hukum Jamtara
+                      Presentasi Berkas Perkara: Kantor Hukum Jamtara
                     </h3>
                     <p className="text-xs text-slate-300 max-w-md mt-2">
                       Mode pratinjau berbagi layar aktif ({selectedMeeting.title}). Peserta rapat melihat dokumen presentasi ini secara langsung.

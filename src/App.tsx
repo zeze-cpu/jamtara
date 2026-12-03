@@ -147,14 +147,15 @@ export const App: React.FC = () => {
   }
 
   if (!user) {
-    if (!showLoginPortal) {
-      return <LandingPage onEnterPortal={() => setShowLoginPortal(true)} />;
-    }
     return (
-      <LoginPortal
-        onSuccess={handleLoginSuccess}
-        onBackToLanding={() => setShowLoginPortal(false)}
-      />
+      <>
+        <LandingPage onEnterPortal={() => setShowLoginPortal(true)} />
+        <LoginPortal
+          isOpen={showLoginPortal}
+          onClose={() => setShowLoginPortal(false)}
+          onSuccess={handleLoginSuccess}
+        />
+      </>
     );
   }
 

@@ -8,7 +8,6 @@ import {
   Video,
   Plus,
   Users,
-  ArrowUpRight,
   KeyRound,
 } from 'lucide-react';
 import type { LawyerRoomSummary, MeetingRoomMeta, UserProfile } from '../types/office';
@@ -318,7 +317,6 @@ export const OfficeDirectory: React.FC<OfficeDirectoryProps> = ({
               >
                 <Video className="w-4 h-4" />
                 Gabung Room Meeting
-                <ArrowUpRight className="w-3.5 h-3.5" />
               </button>
             </div>
           ))}

@@ -1,5 +1,5 @@
 import React from 'react';
-import { ShieldCheck, Briefcase, FileClock, ArrowRight, Clock } from 'lucide-react';
+import { ShieldCheck, Briefcase, FileClock, Clock } from 'lucide-react';
 import type { HeadOverview } from '../types/office';
 
 interface HeadLawyerPanelProps {
@@ -92,7 +92,6 @@ export const HeadLawyerPanel: React.FC<HeadLawyerPanelProps> = ({
               >
                 <ShieldCheck className="w-4 h-4" />
                 Masuk Ruang Tanpa Sandi
-                <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>
           ))}

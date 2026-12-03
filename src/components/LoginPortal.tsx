@@ -1,54 +1,48 @@
-import React, { useState } from 'react';
-import { ShieldCheck, KeyRound, Lock, ArrowRight, UserCheck, ArrowLeft } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { X, Eye, EyeSlash, LockSimple, WarningCircle } from '@phosphor-icons/react';
 import { JamtaraCrest } from './JamtaraCrest';
 import { api } from '../services/api';
 import type { UserProfile } from '../types/office';
 
 interface LoginPortalProps {
+  isOpen: boolean;
+  onClose: () => void;
   onSuccess: (token: string, user: UserProfile) => void;
-  onBackToLanding?: () => void;
 }
 
-const DEMO_ACCOUNTS = [
-  {
-    label: 'Kepala Pengacara',
-    name: 'Dr. Hendra Wijaya, S.H., LL.M.',
-    username: 'hendra.wijaya',
-    password: 'jamtara-kepala',
-    badge: 'Akses Semua Ruang Tanpa Sandi',
-    accent: 'border-[#B48A3E]/50 bg-[#B48A3E]/10 text-[#8A6420]',
-  },
-  {
-    label: 'Pengacara R-101',
-    name: 'Budi Santoso, S.H., M.H.',
-    username: 'budi.santoso',
-    password: 'pengacara123',
-    badge: 'Sandi R-101: pidana101',
-    accent: 'border-[#0F1F38]/20 bg-[#0F1F38]/5 text-[#0F1F38]',
-  },
-  {
-    label: 'Pengacara R-102',
-    name: 'Sari Kusuma, S.H., M.Kn.',
-    username: 'sari.kusuma',
-    password: 'pengacara123',
-    badge: 'Sandi R-102: korporasi102',
-    accent: 'border-[#0F1F38]/20 bg-[#0F1F38]/5 text-[#0F1F38]',
-  },
-  {
-    label: 'Pengacara R-103',
-    name: 'Dimas Pratama, S.H.',
-    username: 'dimas.pratama',
-    password: 'pengacara123',
-    badge: 'Sandi R-103: perdata103',
-    accent: 'border-[#0F1F38]/20 bg-[#0F1F38]/5 text-[#0F1F38]',
-  },
-];
-
-export const LoginPortal: React.FC<LoginPortalProps> = ({ onSuccess, onBackToLanding }) => {
-  const [username, setUsername] = useState('hendra.wijaya');
-  const [password, setPassword] = useState('jamtara-kepala');
+export const LoginPortal: React.FC<LoginPortalProps> = ({
+  isOpen,
+  onClose,
+  onSuccess,
+}) => {
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPass, setShowPass] = useState(false);
+  const [rememberDevice, setRememberDevice] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const usernameInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const focusTimer = setTimeout(() => {
+      usernameInputRef.current?.focus();
+    }, 120);
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      clearTimeout(focusTimer);
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen, onClose]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -58,170 +52,165 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({ onSuccess, onBackToLan
       const res = await api.login(username, password);
       onSuccess(res.token, res.user);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal masuk ke sistem Jamtara.');
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Kredensial tidak dapat diverifikasi. Periksa kembali username dan kata sandi Anda.'
+      );
     } finally {
       setLoading(false);
     }
   };
 
-  const applyPreset = (acc: (typeof DEMO_ACCOUNTS)[number]) => {
-    setUsername(acc.username);
-    setPassword(acc.password);
-    setError('');
-  };
-
   return (
-    <div className="min-h-screen bg-[#0B1528] text-[#F9F7F2] flex flex-col lg:flex-row">
-      {/* Left Brand & Architecture Column */}
-      <div className="lg:w-7/12 p-8 sm:p-12 lg:p-16 flex flex-col justify-between relative overflow-hidden border-b lg:border-b-0 lg:border-r border-white/10">
-        <div
-          className="absolute inset-0 opacity-20 pointer-events-none"
-          style={{
-            backgroundImage:
-              'radial-gradient(circle at 20% 20%, #B48A3E 0%, transparent 45%), radial-gradient(circle at 80% 80%, #1E3A5F 0%, transparent 50%)',
-          }}
-        />
-        <div className="relative z-10">
-          <div className="inline-flex items-center gap-3 px-3.5 py-1.5 rounded-full border border-[#38BDF8]/40 bg-[#0284C7]/15 text-[#7DD3FC] text-xs font-medium tracking-wider uppercase mb-6">
-            Fiat Justitia Et Pereat Mundus
-          </div>
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="jamtara-signin-title"
+      className={`fixed inset-0 z-50 overflow-hidden transition-opacity duration-300 ${
+        isOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+      }`}
+    >
+      <div
+        onClick={onClose}
+        className="absolute inset-0 bg-[#0B182B]/55 backdrop-blur-[2px]"
+        aria-hidden="true"
+      />
 
-          <div className="flex items-center gap-4 mb-5">
-            <JamtaraCrest className="w-16 h-16 shrink-0" />
-            <h1 className="font-serif-legal text-4xl sm:text-5xl font-semibold tracking-tight leading-[1.08] text-white">
-              Kantor Hukum{' '}
-              <span className="text-[#38BDF8] italic font-medium">Jamtara</span>
-            </h1>
-          </div>
-          <p className="text-slate-300 text-base sm:text-lg max-w-xl leading-relaxed">
-            Platform ruang kerja digital terpadu untuk advokat dan manajemen firma hukum.
-            Setiap ruang pengacara dilindungi sandi pribadi, dengan otoritas supervisi langsung
-            oleh Kepala Pengacara serta ruang rapat virtual terenkripsi.
-          </p>
-        </div>
-
-        <div className="relative z-10 grid sm:grid-cols-3 gap-4 mt-10">
-          <div className="rounded-xl border border-white/10 bg-white/5 p-4 backdrop-blur-sm">
-            <Lock className="w-5 h-5 text-[#D9B46A] mb-2.5" />
-            <h3 className="font-semibold text-sm text-white">Ruang Kerja Bersandi</h3>
-            <p className="text-xs text-slate-400 mt-1 leading-relaxed">
-              Setiap pengacara wajib memasukkan sandi ruangan sebelum membuka form perkara &amp; draf hukum.
-            </p>
-          </div>
-          <div className="rounded-xl border border-[#B48A3E]/30 bg-[#B48A3E]/10 p-4 backdrop-blur-sm">
-            <ShieldCheck className="w-5 h-5 text-[#E6C98A] mb-2.5" />
-            <h3 className="font-semibold text-sm text-white">Otoritas Kepala Pengacara</h3>
-            <p className="text-xs text-slate-300 mt-1 leading-relaxed">
-              Kepala Pengacara dapat masuk ke seluruh ruang kerja pengacara tanpa memerlukan sandi ruangan.
-            </p>
-          </div>
-          <div className="rounded-xl border border-white/10 bg-white/5 p-4 backdrop-blur-sm">
-            <UserCheck className="w-5 h-5 text-[#D9B46A] mb-2.5" />
-            <h3 className="font-semibold text-sm text-white">Room Meeting Virtual</h3>
-            <p className="text-xs text-slate-400 mt-1 leading-relaxed">
-              Konferensi video &amp; audio ala Zoom untuk rapat partner, mediasi, dan konsultasi klien.
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* Right Login Card */}
-      <div className="lg:w-5/12 bg-[#F8FAFC] text-[#0B182B] p-6 sm:p-10 lg:p-14 flex flex-col justify-center">
-        <div className="max-w-md w-full mx-auto">
-          {onBackToLanding && (
-            <button
-              type="button"
-              onClick={onBackToLanding}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-[#0F1F38] mb-6 cursor-pointer"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              Kembali ke Beranda Jamtara
-            </button>
-          )}
-          <div className="mb-7">
-            <p className="text-xs font-semibold uppercase tracking-widest text-[#9A742E] mb-1.5">
-              Gerbang Masuk Kantor
-            </p>
-            <h2 className="font-serif-legal text-3xl font-semibold text-[#0F1F38]">
-              Masuk ke Jamtara Office
-            </h2>
-            <p className="text-sm text-slate-600 mt-1">
-              Gunakan akun Advokat atau Kepala Pengacara Anda.
-            </p>
-          </div>
-
-          <form onSubmit={handleSubmit} className="space-y-4">
+      <aside
+        className={`fixed top-0 right-0 bottom-0 w-full max-w-[420px] bg-white text-[#0B182B] border-l border-slate-200 shadow-[-20px_0_60px_rgba(11,24,43,0.22)] flex flex-col justify-between transition-transform duration-300 ease-out motion-reduce:transition-none ${
+          isOpen ? 'translate-x-0' : 'translate-x-full'
+        }`}
+      >
+        <div className="px-8 pt-7 pb-5 border-b border-slate-100 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <JamtaraCrest className="w-10 h-10 shrink-0" />
             <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
-                Username Akun
+              <div className="text-xs font-bold tracking-wider uppercase text-[#0B182B]">
+                Kantor Hukum Jamtara
+              </div>
+              <div className="text-[11px] text-slate-500">
+                Sistem Manajemen Internal
+              </div>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Tutup panel masuk"
+            className="w-8 h-8 rounded-lg hover:bg-slate-100 flex items-center justify-center text-slate-500 hover:text-[#0B182B] transition-colors cursor-pointer"
+          >
+            <X weight="regular" className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-8 py-10 flex flex-col justify-center">
+          <div className="mb-8">
+            <h2
+              id="jamtara-signin-title"
+              className="font-serif-legal text-2xl font-semibold text-[#0B182B] tracking-tight"
+            >
+              Masuk ke Portal Internal
+            </h2>
+            <p className="text-sm text-slate-600 mt-1.5 leading-relaxed">
+              Masukkan kredensial akun Advokat atau Kepala Pengacara Anda untuk melanjutkan.
+            </p>
+          </div>
+
+          <form onSubmit={handleSubmit} className="space-y-5">
+            {error && (
+              <div className="flex items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 px-3.5 py-3 text-xs text-red-800">
+                <WarningCircle weight="fill" className="w-4 h-4 shrink-0 mt-0.5 text-red-600" />
+                <span>{error}</span>
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="jamtara-username"
+                className="block text-xs font-semibold text-slate-700"
+              >
+                Username
               </label>
               <input
+                ref={usernameInputRef}
+                id="jamtara-username"
                 type="text"
+                autoComplete="username"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 required
-                placeholder="contoh: hendra.wijaya"
-                className="w-full rounded-xl border border-[#D8D1BE] bg-white px-4 py-3 text-sm text-[#0F1F38] focus:outline-none focus:ring-2 focus:ring-[#B48A3E]/50 focus:border-[#B48A3E]"
+                placeholder="nama.pengguna"
+                className="w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-[#0B182B] placeholder:text-slate-400 focus:outline-none focus:border-[#0B182B] focus:ring-2 focus:ring-[#0B182B]/10 transition"
               />
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">
-                Kata Sandi Akun
+            <div className="space-y-1.5">
+              <label
+                htmlFor="jamtara-password"
+                className="block text-xs font-semibold text-slate-700"
+              >
+                Kata Sandi
               </label>
               <div className="relative">
-                <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
-                  type="password"
+                  id="jamtara-password"
+                  type={showPass ? 'text' : 'password'}
+                  autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
-                  placeholder="••••••••"
-                  className="w-full rounded-xl border border-[#D8D1BE] bg-white pl-10 pr-4 py-3 text-sm text-[#0F1F38] focus:outline-none focus:ring-2 focus:ring-[#B48A3E]/50 focus:border-[#B48A3E]"
+                  placeholder="Masukkan kata sandi"
+                  className="w-full rounded-lg border border-slate-300 bg-white pl-3.5 pr-10 py-2.5 text-sm text-[#0B182B] placeholder:text-slate-400 focus:outline-none focus:border-[#0B182B] focus:ring-2 focus:ring-[#0B182B]/10 transition"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPass((v) => !v)}
+                  aria-label={showPass ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-1 cursor-pointer"
+                >
+                  {showPass ? (
+                    <EyeSlash weight="regular" className="w-4 h-4" />
+                  ) : (
+                    <Eye weight="regular" className="w-4 h-4" />
+                  )}
+                </button>
               </div>
             </div>
 
-            {error && (
-              <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700">
-                {error}
-              </div>
-            )}
+            <div className="flex items-center justify-between pt-0.5">
+              <label className="inline-flex items-center gap-2 text-xs text-slate-600 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={rememberDevice}
+                  onChange={(e) => setRememberDevice(e.target.checked)}
+                  className="rounded border-slate-300 accent-[#0B182B]"
+                />
+                Ingat sesi pada perangkat ini
+              </label>
+            </div>
 
             <button
               type="submit"
               disabled={loading}
-              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white font-semibold py-3.5 px-5 text-sm transition cursor-pointer disabled:opacity-60 shadow-sm"
+              className="w-full rounded-lg bg-[#0B182B] hover:bg-[#162947] active:scale-[0.99] text-white font-semibold py-2.5 px-4 text-sm transition-all duration-200 disabled:opacity-60 cursor-pointer shadow-xs"
             >
-              {loading ? 'Memverifikasi Kredensial...' : 'Masuk ke Kantor Hukum Jamtara'}
-              <ArrowRight className="w-4 h-4" />
+              {loading ? 'Memverifikasi...' : 'Masuk'}
             </button>
           </form>
-
-          {/* Quick Account Switcher for Instant Demo */}
-          <div className="mt-8 pt-6 border-t border-[#E4DEC9]">
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-3">
-              Akses Cepat Uji Coba Peran (Klik untuk isi otomatis)
-            </p>
-            <div className="grid grid-cols-1 gap-2">
-              {DEMO_ACCOUNTS.map((acc) => (
-                <button
-                  key={acc.username}
-                  type="button"
-                  onClick={() => applyPreset(acc)}
-                  className={`text-left rounded-xl border px-3.5 py-2.5 transition hover:shadow-sm cursor-pointer ${acc.accent}`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold">{acc.label}</span>
-                    <span className="font-mono-code text-[11px] opacity-85">{acc.badge}</span>
-                  </div>
-                  <div className="text-xs opacity-90 mt-0.5">{acc.name}</div>
-                </button>
-              ))}
-            </div>
-          </div>
         </div>
-      </div>
+
+        <div className="px-8 py-5 bg-slate-50 border-t border-slate-200/80 space-y-1.5">
+          <div className="flex items-center gap-1.5 text-xs font-medium text-slate-700">
+            <LockSimple weight="regular" className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+            <span>Akses Terbatas Internal Firma</span>
+          </div>
+          <p className="text-[11px] text-slate-500 leading-relaxed">
+            Khusus untuk Advokat dan Pimpinan Kantor Hukum Jamtara. Hubungi Sekretariat Firma apabila membutuhkan pemulihan akses akun.
+          </p>
+        </div>
+      </aside>
     </div>
   );
 };

@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import {
-  ArrowLeft,
   Briefcase,
   FileText,
   Clock,
@@ -9,7 +8,6 @@ import {
   Plus,
   CheckCircle2,
   AlertTriangle,
-  Sparkles,
   Send,
 } from 'lucide-react';
 import { api } from '../services/api';
@@ -271,9 +269,8 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
           <button
             type="button"
             onClick={onBack}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white text-[#0F1F38] hover:bg-slate-100 text-xs font-semibold transition cursor-pointer"
+            className="inline-flex items-center justify-center px-3.5 py-2 rounded-xl bg-white text-[#0F1F38] hover:bg-slate-100 text-xs font-semibold transition cursor-pointer"
           >
-            <ArrowLeft className="w-3.5 h-3.5" />
             Kembali ke Denah
           </button>
         </div>
@@ -600,10 +597,10 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={handleApplyTemplate}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#B48A3E]/15 text-[#8A6420] hover:bg-[#B48A3E]/25 text-[11px] font-semibold cursor-pointer shrink-0"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200 text-[11px] font-semibold cursor-pointer shrink-0"
               >
-                <Sparkles className="w-3.5 h-3.5" />
-                Isi Template
+                <FileText className="w-3.5 h-3.5" />
+                Gunakan Format Baku
               </button>
             </div>
 
