@@ -39,7 +39,11 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const res = await fetch(path, { ...options, headers });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data.error || `Permintaan gagal (${res.status})`);
+    if (data.error) throw new Error(data.error);
+    if (res.status >= 500) {
+      throw new Error('Server API atau database sedang tidak tersedia. Pastikan MySQL XAMPP aktif, lalu mulai ulang server.');
+    }
+    throw new Error(`Permintaan gagal (${res.status})`);
   }
   return data as T;
 }

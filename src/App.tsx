@@ -26,7 +26,6 @@ export const App: React.FC = () => {
   const [meetings, setMeetings] = useState<MeetingRoomMeta[]>([]);
   const [headOverview, setHeadOverview] = useState<HeadOverview | null>(null);
   const [activeWorkspace, setActiveWorkspace] = useState<RoomWorkspace | null>(null);
-  const [selectedMeeting, setSelectedMeeting] = useState<MeetingRoomMeta | null>(null);
 
   // Password prompt state when a regular lawyer tries to enter a locked room
   const [promptRoom, setPromptRoom] = useState<LawyerRoomSummary | null>(null);
@@ -185,13 +184,6 @@ export const App: React.FC = () => {
             rooms={rooms}
             meetings={meetings}
             onClickRoom={handleClickRoom}
-            onJoinMeeting={(m) => {
-              setSelectedMeeting(m);
-              setActiveTab('meeting');
-            }}
-            onCreateMeeting={async (title, category) => {
-              await handleCreateMeeting(title, category);
-            }}
           />
         )}
 
@@ -218,7 +210,7 @@ export const App: React.FC = () => {
           <MeetingRoom
             user={user}
             meetings={meetings}
-            initialMeeting={selectedMeeting}
+            initialMeeting={null}
             onExitToOffice={() => {
               setActiveTab('directory');
               loadOfficeData(user);

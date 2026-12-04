@@ -41,7 +41,7 @@ app.post('/api/auth/login', async (req, res, next) => {
     const { username, password } = req.body || {};
     const result = await store.authenticate(username, password);
     if (!result) {
-      return res.status(401).json({ error: 'Username atau kata sandi akun tidak sesuai.' });
+      return res.status(401).json({ error: 'Username atau password salah. Silakan periksa kembali.' });
     }
     res.json(result);
   } catch (err) {
@@ -241,7 +241,12 @@ app.post('/api/meetings', requireAuth, async (req, res, next) => {
 
 app.use((err, _req, res, _next) => {
   console.error('[API Error]', err);
-  res.status(500).json({ error: 'Terjadi kesalahan pada server atau database MySQL.' });
+  const databaseUnavailable = err?.code === 'ECONNREFUSED' || err?.code === 'PROTOCOL_CONNECTION_LOST';
+  res.status(500).json({
+    error: databaseUnavailable
+      ? 'Server database tidak dapat dihubungi. Pastikan MySQL di XAMPP sudah berjalan.'
+      : 'Terjadi gangguan pada server. Silakan coba lagi.',
+  });
 });
 
 const distDir = path.join(__dirname, '..', 'dist');

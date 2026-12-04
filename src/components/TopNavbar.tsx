@@ -30,7 +30,7 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({
 
   return (
     <header className="sticky top-0 z-30 bg-[#0B182B] text-white border-b border-[#38BDF8]/25 shadow-sm">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
         {/* Brand */}
         <button
           type="button"
@@ -38,22 +38,19 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({
           className="flex items-center gap-3 text-left cursor-pointer group"
         >
           <JamtaraCrest className="w-10 h-10 shrink-0 transition group-hover:scale-105" />
-          <div>
+          <div className="whitespace-nowrap">
             <div className="font-serif-legal text-lg font-semibold leading-none tracking-wide">
               KANTOR HUKUM <span className="text-[#38BDF8] font-normal">JAMTARA</span>
-            </div>
-            <div className="text-[11px] text-slate-300 mt-0.5 hidden sm:block">
-              Portal Internal Advokat &amp; Ruang Gelar Perkara
             </div>
           </div>
         </button>
 
         {/* Navigation Tabs */}
-        <nav className="flex items-center gap-1.5 overflow-x-auto py-1">
+        <nav className="flex min-w-0 flex-1 items-center justify-center gap-1 overflow-x-auto py-1">
           <button
             type="button"
             onClick={() => onSelectTab('directory')}
-            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition cursor-pointer whitespace-nowrap ${
+            className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition cursor-pointer whitespace-nowrap ${
               activeTab === 'directory'
                 ? 'bg-white/15 text-[#E6C98A]'
                 : 'text-slate-300 hover:bg-white/10 hover:text-white'
@@ -67,7 +64,7 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({
             <button
               type="button"
               onClick={() => onSelectTab('workspace')}
-              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition cursor-pointer whitespace-nowrap ${
+              className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition cursor-pointer whitespace-nowrap ${
                 activeTab === 'workspace'
                   ? 'bg-white/15 text-[#E6C98A]'
                   : 'text-slate-300 hover:bg-white/10 hover:text-white'
@@ -82,7 +79,7 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({
             <button
               type="button"
               onClick={() => onSelectTab('head-panel')}
-              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition cursor-pointer whitespace-nowrap ${
+              className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition cursor-pointer whitespace-nowrap ${
                 activeTab === 'head-panel'
                   ? 'bg-[#B48A3E] text-[#0F1F38] font-semibold'
                   : 'text-[#E6C98A] hover:bg-white/10'
@@ -96,7 +93,7 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({
           <button
             type="button"
             onClick={() => onSelectTab('meeting')}
-            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition cursor-pointer whitespace-nowrap ${
+            className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition cursor-pointer whitespace-nowrap ${
               activeTab === 'meeting'
                 ? 'bg-emerald-500 text-slate-950 font-semibold'
                 : 'bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 border border-emerald-400/30'
@@ -108,15 +105,15 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({
         </nav>
 
         {/* User Profile & Logout */}
-        <div className="flex items-center gap-3">
+        <div className="flex shrink-0 items-center gap-2.5">
           <div className="hidden md:flex flex-col items-end">
-            <div className="text-xs font-semibold text-white flex items-center gap-1.5">
+            <div className="text-xs font-semibold text-white flex items-center gap-1.5 whitespace-nowrap">
               {isHead && (
                 <span className="px-1.5 py-0.5 rounded bg-[#B48A3E]/25 border border-[#B48A3E]/50 text-[#E6C98A] text-[10px] font-bold uppercase">
                   Kepala Pengacara
                 </span>
               )}
-              <span>{user.name}</span>
+              <span className="max-w-[170px] truncate">{user.name}</span>
             </div>
             <div className="text-[11px] text-slate-300 font-mono-code">{user.nia}</div>
           </div>
@@ -125,9 +122,8 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({
             type="button"
             onClick={onLogout}
             title="Keluar dari akun"
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-white/15 text-xs font-medium text-slate-200 hover:bg-white/10 transition cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg border border-white/15 text-xs font-medium text-slate-200 hover:bg-white/10 transition cursor-pointer whitespace-nowrap"
           >
-            <LogOut className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Keluar</span>
           </button>
         </div>

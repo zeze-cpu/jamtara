@@ -282,35 +282,6 @@ export class JamtaraStore {
       [logs]
     );
 
-    const meetings = [
-      [
-        'JMT-RAPAT-PARTNER',
-        'Rapat Internal Partner & Pengacara Jamtara',
-        'Dr. Hendra Wijaya, S.H., LL.M.',
-        'Rapat Internal Firma',
-        1,
-      ],
-      [
-        'JMT-SIDANG-01',
-        'Koordinasi Persiapan Sidang & Klien VIP',
-        'Budi Santoso, S.H., M.H.',
-        'Konsultasi Klien',
-        1,
-      ],
-      [
-        'JMT-MEDIASI-02',
-        'Ruang Mediasi & Negosiasi Kontrak Korporasi',
-        'Sari Kusuma, S.H., M.Kn.',
-        'Mediasi & Negosiasi',
-        0,
-      ],
-    ];
-
-    await this.pool.query(
-      `INSERT INTO meeting_rooms (id, title, host_name, category, is_confidential)
-       VALUES ?`,
-      [meetings]
-    );
   }
 
   sanitizeUser(user) {

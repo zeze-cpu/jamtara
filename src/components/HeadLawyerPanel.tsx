@@ -30,9 +30,6 @@ export const HeadLawyerPanel: React.FC<HeadLawyerPanelProps> = ({
           <h1 className="font-serif-legal text-3xl font-semibold">
             Dasbor Supervisi &amp; Inspeksi Ruang Advokat
           </h1>
-          <p className="text-xs sm:text-sm text-slate-300 mt-1.5 max-w-2xl">
-            Pantau seluruh perkara, jam kerja advokat, dan masuk ke ruang kerja pengacara mana pun secara instan tanpa sandi ruangan.
-          </p>
         </div>
 
         <div className="grid grid-cols-3 gap-3 shrink-0">
@@ -53,9 +50,6 @@ export const HeadLawyerPanel: React.FC<HeadLawyerPanelProps> = ({
 
       {/* Room Inspection Cards */}
       <section className="space-y-4">
-        <h2 className="font-serif-legal text-2xl font-semibold text-[#0F1F38]">
-          Inspeksi Langsung Ruang Pengacara (Tanpa Sandi)
-        </h2>
         <div className="grid md:grid-cols-3 gap-4">
           {overview.rooms.map((r) => (
             <div
@@ -91,7 +85,7 @@ export const HeadLawyerPanel: React.FC<HeadLawyerPanelProps> = ({
                 className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#B48A3E] hover:bg-[#9C752F] text-[#0F1F38] py-2.5 px-4 text-xs font-bold transition cursor-pointer"
               >
                 <ShieldCheck className="w-4 h-4" />
-                Masuk Ruang Tanpa Sandi
+                Masuk Ruang
               </button>
             </div>
           ))}

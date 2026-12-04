@@ -13,9 +13,6 @@ import {
   Copy,
   Check,
   Shield,
-  CircleDot,
-  LayoutGrid,
-  Maximize2,
   Send,
 } from 'lucide-react';
 import type { MeetingRoomMeta, UserProfile } from '../types/office';
@@ -37,7 +34,6 @@ interface RemoteParticipant {
   handRaised: boolean;
   screenSharing: boolean;
   stream?: MediaStream;
-  isVirtual?: boolean;
 }
 
 interface ChatItem {
@@ -64,7 +60,7 @@ const VideoTile: React.FC<{
   camOn: boolean;
   handRaised: boolean;
   isSelf?: boolean;
-  isVirtual?: boolean;
+  screenSharing?: boolean;
   stream?: MediaStream | null;
   compact?: boolean;
 }> = ({
@@ -74,7 +70,7 @@ const VideoTile: React.FC<{
   camOn,
   handRaised,
   isSelf,
-  isVirtual,
+  screenSharing,
   stream,
   compact,
 }) => {
@@ -106,7 +102,7 @@ const VideoTile: React.FC<{
           : 'border-white/10'
       } ${compact ? 'h-36' : 'min-h-[220px] sm:min-h-[260px] h-full'}`}
     >
-      {stream && camOn ? (
+      {stream && (camOn || screenSharing) ? (
         <video
           ref={videoRef}
           autoPlay
@@ -122,8 +118,6 @@ const VideoTile: React.FC<{
             } ${
               isHead
                 ? 'bg-gradient-to-br from-[#B48A3E] to-[#7D5A1B]'
-                : isVirtual
-                ? 'bg-gradient-to-br from-emerald-700 to-teal-900'
                 : 'bg-gradient-to-br from-[#1E3A5F] to-[#0F1F38]'
             }`}
           >
@@ -143,9 +137,9 @@ const VideoTile: React.FC<{
           <span className="px-2 py-0.5 rounded-md bg-[#B48A3E] text-[#0F1F38] text-[10px] font-bold uppercase tracking-wide">
             Kepala Pengacara
           </span>
-        ) : isVirtual ? (
+        ) : screenSharing ? (
           <span className="px-2 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-[10px] font-semibold">
-            Notulen Firma
+            Berbagi Layar
           </span>
         ) : (
           <span />
@@ -182,27 +176,14 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
   onExitToOffice,
   onCreateMeeting,
 }) => {
-  const [selectedMeeting, setSelectedMeeting] = useState<MeetingRoomMeta>(
-    initialMeeting ||
-      meetings[0] || {
-        id: 'JMT-RAPAT-PARTNER',
-        title: 'Rapat Internal Partner & Pengacara Jamtara',
-        hostName: user.name,
-        category: 'Rapat Internal Firma',
-        isConfidential: true,
-        createdAt: new Date().toISOString(),
-        activeParticipants: 0,
-      }
+  const [selectedMeeting, setSelectedMeeting] = useState<MeetingRoomMeta | null>(
+    initialMeeting || meetings[0] || null
   );
   const [inCall, setInCall] = useState(false);
   const [micOn, setMicOn] = useState(true);
   const [camOn, setCamOn] = useState(true);
   const [handRaised, setHandRaised] = useState(false);
-  const [isRecording, setIsRecording] = useState(false);
   const [screenSharing, setScreenSharing] = useState(false);
-  const [simulatedShare, setSimulatedShare] = useState(false);
-  const [includeNotulenBot, setIncludeNotulenBot] = useState(true);
-  const [layoutMode, setLayoutMode] = useState<'gallery' | 'speaker'>('gallery');
   const [sidePanel, setSidePanel] = useState<'none' | 'chat' | 'participants'>('chat');
   const [unreadChat, setUnreadChat] = useState(0);
   const [copiedCode, setCopiedCode] = useState(false);
@@ -216,6 +197,7 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
   // Streams & WebRTC refs
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [screenStream, setScreenStream] = useState<MediaStream | null>(null);
+  const screenStreamRef = useRef<MediaStream | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
   const screenVideoRef = useRef<HTMLVideoElement | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
@@ -227,9 +209,9 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
     {
       id: 'welcome-msg',
       senderId: 'system',
-      senderName: 'Sistem Jamtara Meet',
+      senderName: 'Sistem Rapat Jamtara',
       senderRole: 'SYSTEM',
-      text: 'Ruang rapat virtual terhubung. Anda dapat membuka tab browser lain dan bergabung dengan Kode Room yang sama untuk menguji panggilan langsung.',
+      text: 'Gunakan kode ruang ini untuk mengundang peserta ke rapat.',
       timestamp: new Date().toISOString(),
     },
   ]);
@@ -255,6 +237,13 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
       });
       localStreamRef.current = stream;
       setLocalStream(stream);
+      const videoTrack = screenStreamRef.current?.getVideoTracks()[0] || stream.getVideoTracks()[0] || null;
+      peersRef.current.forEach((pc) => {
+        const sender = pc.getTransceivers().find((transceiver) =>
+          transceiver.receiver.track?.kind === 'video'
+        )?.sender;
+        if (sender) void sender.replaceTrack(videoTrack);
+      });
       setMediaNotice('');
       return stream;
     } catch {
@@ -273,8 +262,8 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
       prev?.getTracks().forEach((t) => t.stop());
       return null;
     });
+    screenStreamRef.current = null;
     setScreenSharing(false);
-    setSimulatedShare(false);
   }, []);
 
   // Cleanup on unmount
@@ -312,11 +301,21 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
         iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
       });
 
+      const videoTransceiver = pc.addTransceiver('video', {
+        direction: 'sendrecv',
+        streams: localStreamRef.current ? [localStreamRef.current] : [],
+      });
       if (localStreamRef.current) {
         localStreamRef.current.getTracks().forEach((track) => {
-          pc.addTrack(track, localStreamRef.current!);
+          if (track.kind === 'video') {
+            void videoTransceiver.sender.replaceTrack(track);
+          } else {
+            pc.addTrack(track, localStreamRef.current!);
+          }
         });
       }
+      const activeScreenTrack = screenStreamRef.current?.getVideoTracks()[0];
+      if (activeScreenTrack) void videoTransceiver.sender.replaceTrack(activeScreenTrack);
 
       pc.onicecandidate = (ev) => {
         if (ev.candidate && wsRef.current?.readyState === WebSocket.OPEN) {
@@ -331,7 +330,7 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
       };
 
       pc.ontrack = (ev) => {
-        const [stream] = ev.streams;
+        const stream = ev.streams[0] || new MediaStream([ev.track]);
         setRemotePeers((prev) =>
           prev.map((p) => (p.peerId === targetPeerId ? { ...p, stream } : p))
         );
@@ -344,7 +343,20 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
   );
 
   const joinMeeting = async () => {
+    const meetingToJoin = selectedMeeting;
+    if (!meetingToJoin) return;
     await initMedia(camOn, micOn);
+    setChatMessages([
+      {
+        id: `welcome-${Date.now()}`,
+        senderId: 'system',
+        senderName: 'Sistem Rapat Jamtara',
+        senderRole: 'SYSTEM',
+        text: 'Gunakan kode ruang ini untuk mengundang peserta ke rapat.',
+        timestamp: new Date().toISOString(),
+      },
+    ]);
+    setUnreadChat(0);
     setInCall(true);
 
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -356,7 +368,7 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
       ws.send(
         JSON.stringify({
           type: 'join',
-          roomId: selectedMeeting.id,
+          roomId: meetingToJoin.id,
           peerId: myPeerIdRef.current,
           name: user.name,
           role: user.role,
@@ -457,7 +469,6 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
     stopAllMedia();
     setInCall(false);
     setHandRaised(false);
-    setIsRecording(false);
   };
 
   const toggleMic = () => {
@@ -482,35 +493,59 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
     sendWsState({ camOn: next });
   };
 
+  const replacePeerVideoTrack = async (track: MediaStreamTrack | null) => {
+    await Promise.all(
+      Array.from(peersRef.current.values()).map((pc) => {
+        const sender = pc.getTransceivers().find((transceiver) =>
+          transceiver.receiver.track && transceiver.receiver.track.kind === 'video'
+        )?.sender;
+        return sender ? sender.replaceTrack(track) : Promise.resolve();
+      })
+    );
+  };
+
+  const stopScreenShare = async () => {
+    const activeScreen = screenStreamRef.current;
+    screenStreamRef.current = null;
+    activeScreen?.getTracks().forEach((track) => track.stop());
+    setScreenStream(null);
+    setScreenSharing(false);
+    await replacePeerVideoTrack(localStreamRef.current?.getVideoTracks()[0] || null);
+    sendWsState({ screenSharing: false });
+  };
+
   const toggleScreenShare = async () => {
-    if (screenSharing || simulatedShare) {
-      screenStream?.getTracks().forEach((t) => t.stop());
-      setScreenStream(null);
-      setScreenSharing(false);
-      setSimulatedShare(false);
-      sendWsState({ screenSharing: false });
+    if (screenSharing) {
+      await stopScreenShare();
       return;
     }
 
-    if (navigator.mediaDevices?.getDisplayMedia) {
-      try {
-        const display = await navigator.mediaDevices.getDisplayMedia({ video: true });
-        display.getVideoTracks()[0].onended = () => {
-          setScreenStream(null);
-          setScreenSharing(false);
-          sendWsState({ screenSharing: false });
-        };
-        setScreenStream(display);
-        setScreenSharing(true);
-        sendWsState({ screenSharing: true });
-        return;
-      } catch {
-        // Fallback to simulated legal brief presentation if user cancels or headless browser
-      }
+    if (!navigator.mediaDevices?.getDisplayMedia) {
+      setMediaNotice('Peramban ini tidak mendukung berbagi layar.');
+      return;
     }
-    setSimulatedShare(true);
-    setScreenSharing(true);
-    sendWsState({ screenSharing: true });
+
+    let display: MediaStream | null = null;
+    try {
+      display = await navigator.mediaDevices.getDisplayMedia({ video: true });
+      const screenTrack = display.getVideoTracks()[0];
+      if (!screenTrack) {
+        display.getTracks().forEach((track) => track.stop());
+        setMediaNotice('Layar tidak dapat dibagikan.');
+        return;
+      }
+      await replacePeerVideoTrack(screenTrack);
+      screenStreamRef.current = display;
+      setScreenStream(display);
+      screenTrack.onended = () => void stopScreenShare();
+      setScreenSharing(true);
+      setMediaNotice('');
+      sendWsState({ screenSharing: true });
+    } catch {
+      display?.getTracks().forEach((track) => track.stop());
+      await replacePeerVideoTrack(localStreamRef.current?.getVideoTracks()[0] || null);
+      setMediaNotice('Berbagi layar dibatalkan atau izinnya ditolak.');
+    }
   };
 
   const toggleHand = () => {
@@ -525,18 +560,10 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
     const text = chatInput.trim();
     if (wsRef.current?.readyState === WebSocket.OPEN) {
       wsRef.current.send(JSON.stringify({ type: 'chat', text }));
+    } else {
+      setMediaNotice('Koneksi rapat terputus. Pesan belum terkirim.');
+      return;
     }
-    setChatMessages((prev) => [
-      ...prev,
-      {
-        id: `local-${Date.now()}`,
-        senderId: myPeerIdRef.current,
-        senderName: user.name,
-        senderRole: user.role,
-        text,
-        timestamp: new Date().toISOString(),
-      },
-    ]);
     setChatInput('');
   };
 
@@ -549,6 +576,7 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
   };
 
   const copyRoomCode = () => {
+    if (!selectedMeeting) return;
     navigator.clipboard?.writeText(selectedMeeting.id);
     setCopiedCode(true);
     setTimeout(() => setCopiedCode(false), 2000);
@@ -562,23 +590,7 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
     setCustomTitle('');
   };
 
-  // Virtual Notulen participant when solo testing
-  const displayPeers: RemoteParticipant[] =
-    includeNotulenBot && remotePeers.length === 0
-      ? [
-          ...remotePeers,
-          {
-            peerId: 'virtual-notulen',
-            name: 'Rina Marlina, S.H. (Notulen Firma)',
-            role: 'PENGACARA',
-            micOn: true,
-            camOn: false,
-            handRaised: false,
-            screenSharing: false,
-            isVirtual: true,
-          },
-        ]
-      : remotePeers;
+  const displayPeers = remotePeers;
 
   // PRE-JOIN LOBBY
   if (!inCall) {
@@ -590,16 +602,19 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
             <div>
               <div className="inline-flex items-center gap-2 text-xs font-semibold text-emerald-400 mb-2">
                 <Shield className="w-4 h-4" />
-                Jamtara Virtual Meeting Room
+                Ruang Rapat
               </div>
               <h1 className="font-serif-legal text-2xl sm:text-3xl font-semibold">
-                {selectedMeeting.title}
+                {selectedMeeting?.title || 'Ruang Rapat Jamtara'}
               </h1>
-              <p className="text-xs text-slate-400 mt-1 font-mono-code">
-                Kode Room: {selectedMeeting.id} • Host: {selectedMeeting.hostName}
-              </p>
+              {selectedMeeting && (
+                <p className="text-xs text-slate-400 mt-2 font-mono-code">
+                  Kode ruang: {selectedMeeting.id} · Host: {selectedMeeting.hostName}
+                </p>
+              )}
             </div>
 
+            {selectedMeeting ? (
             <div className="my-6 aspect-video rounded-2xl overflow-hidden bg-[#162033] border border-white/10 flex flex-col items-center justify-center relative">
               <div className="w-20 h-20 rounded-full bg-[#B48A3E] text-[#0F1F38] flex items-center justify-center text-2xl font-bold">
                 {user.name
@@ -620,7 +635,7 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
                   }`}
                 >
                   {micOn ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
-                  {micOn ? 'Mic Aktif' : 'Mic Mati'}
+                  {micOn ? 'Mic aktif' : 'Mic mati'}
                 </button>
                 <button
                   type="button"
@@ -630,27 +645,23 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
                   }`}
                 >
                   {camOn ? <Video className="w-4 h-4" /> : <VideoOff className="w-4 h-4" />}
-                  {camOn ? 'Kamera Aktif' : 'Kamera Mati'}
+                  {camOn ? 'Kamera aktif' : 'Kamera mati'}
                 </button>
               </div>
             </div>
+            ) : (
+              <div className="my-6 aspect-video rounded-2xl border border-dashed border-white/10 flex items-center justify-center text-sm text-slate-500">
+                Belum ada rapat. Buat dari formulir di samping.
+              </div>
+            )}
 
-            <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={includeNotulenBot}
-                onChange={(e) => setIncludeNotulenBot(e.target.checked)}
-                className="accent-emerald-500"
-              />
-              Sertakan Notulen Virtual jika ruangan masih kosong (untuk pratinjau grid Zoom)
-            </label>
           </div>
 
-          {/* Right Room Selection & Join */}
+          {/* Pilih ruang rapat dan bergabung */}
           <div className="lg:col-span-5 p-6 sm:p-8 flex flex-col justify-between space-y-6">
             <div className="space-y-4">
               <h2 className="text-sm font-bold uppercase tracking-wider text-slate-300">
-                Pilih Room Meeting Tersedia
+                Ruang rapat
               </h2>
               <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
                 {meetings.map((m) => (
@@ -659,14 +670,14 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
                     type="button"
                     onClick={() => setSelectedMeeting(m)}
                     className={`w-full text-left rounded-xl p-3 border transition cursor-pointer ${
-                      selectedMeeting.id === m.id
+                      selectedMeeting?.id === m.id
                         ? 'border-emerald-400 bg-emerald-500/15'
                         : 'border-white/10 bg-white/5 hover:bg-white/10'
                     }`}
                   >
                     <div className="flex items-center justify-between text-[11px] font-mono-code text-emerald-300">
                       <span>{m.id}</span>
-                      <span>{m.activeParticipants} aktif</span>
+                      <span>{m.activeParticipants} peserta</span>
                     </div>
                     <div className="text-xs font-semibold text-white mt-0.5">{m.title}</div>
                   </button>
@@ -675,19 +686,22 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
 
               <form onSubmit={handleQuickCreateAndSelect} className="pt-2 border-t border-white/10">
                 <label className="block text-[11px] font-semibold text-slate-400 mb-1.5">
-                  Atau Buat Room Rapat Baru
+                  {meetings.length === 0 ? 'Buat ruang rapat' : 'Atau buat ruang rapat baru'}
                 </label>
                 <div className="flex gap-2">
                   <input
                     type="text"
                     value={customTitle}
+                    required
+                    maxLength={120}
                     onChange={(e) => setCustomTitle(e.target.value)}
-                    placeholder="Nama ruang rapat..."
+                    placeholder="Judul rapat..."
                     className="flex-1 rounded-xl bg-white/10 border border-white/15 px-3 py-2 text-xs text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-400"
                   />
                   <button
                     type="submit"
-                    className="px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-semibold cursor-pointer"
+                    disabled={!customTitle.trim()}
+                    className="px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     Buat
                   </button>
@@ -696,13 +710,15 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
             </div>
 
             <div className="space-y-2.5">
-              <button
-                type="button"
-                onClick={joinMeeting}
-                className="w-full py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm transition cursor-pointer shadow-lg"
-              >
-                Masuk ke Room Meeting Sekarang
-              </button>
+              {selectedMeeting && (
+                <button
+                  type="button"
+                  onClick={joinMeeting}
+                  className="w-full py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm transition cursor-pointer shadow-lg"
+                >
+                  Gabung Rapat
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onExitToOffice}
@@ -716,6 +732,8 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
       </div>
     );
   }
+
+  if (!selectedMeeting) return null;
 
   // ACTIVE ZOOM-STYLE MEETING ROOM
   const totalParticipants = 1 + displayPeers.length;
@@ -743,16 +761,11 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
               <span>{formatDuration(elapsedSec)}</span>
             </div>
           </div>
-          {isRecording && (
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-red-500/20 border border-red-500/40 text-red-300 text-[11px] font-bold animate-pulse">
-              <CircleDot className="w-3.5 h-3.5" /> REC
-            </div>
-          )}
         </div>
 
         <div className="flex items-center gap-2">
           {mediaNotice && (
-            <span className="hidden lg:inline text-[11px] text-amber-300 bg-amber-500/10 px-2.5 py-1 rounded-lg border border-amber-500/20">
+            <span role="status" className="text-[11px] text-amber-300 bg-amber-500/10 px-2.5 py-1 rounded-lg border border-amber-500/20">
               {mediaNotice}
             </span>
           )}
@@ -762,22 +775,7 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-xs font-medium cursor-pointer"
           >
             {copiedCode ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-            {copiedCode ? 'Kode Disalin' : 'Salin Kode Room'}
-          </button>
-          <button
-            type="button"
-            onClick={() => setLayoutMode((m) => (m === 'gallery' ? 'speaker' : 'gallery'))}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-xs font-medium cursor-pointer"
-          >
-            {layoutMode === 'gallery' ? (
-              <>
-                <Maximize2 className="w-3.5 h-3.5" /> Speaker
-              </>
-            ) : (
-              <>
-                <LayoutGrid className="w-3.5 h-3.5" /> Galeri
-              </>
-            )}
+            {copiedCode ? 'Kode disalin' : 'Salin kode ruang'}
           </button>
         </div>
       </div>
@@ -802,7 +800,7 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
                     onClick={toggleScreenShare}
                     className="px-2.5 py-1 rounded bg-red-600 text-white text-[11px] font-semibold cursor-pointer"
                   >
-                    Hentikan Share
+                    Hentikan berbagi
                   </button>
                 </div>
                 {screenStream ? (
@@ -815,12 +813,7 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
                 ) : (
                   <div className="flex-1 p-8 flex flex-col items-center justify-center text-center bg-gradient-to-br from-[#0F1F38] to-[#111827]">
                     <MonitorUp className="w-10 h-10 text-slate-300 mb-3" />
-                    <h3 className="font-serif-legal text-2xl font-semibold text-white">
-                      Presentasi Berkas Perkara: Kantor Hukum Jamtara
-                    </h3>
-                    <p className="text-xs text-slate-300 max-w-md mt-2">
-                      Mode pratinjau berbagi layar aktif ({selectedMeeting.title}). Peserta rapat melihat dokumen presentasi ini secara langsung.
-                    </p>
+                    <p className="text-sm text-slate-300">Menyiapkan tampilan berbagi layar…</p>
                   </div>
                 )}
               </div>
@@ -844,7 +837,7 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
                     micOn={peer.micOn}
                     camOn={peer.camOn}
                     handRaised={peer.handRaised}
-                    isVirtual={peer.isVirtual}
+                    screenSharing={peer.screenSharing}
                     stream={peer.stream}
                     compact
                   />
@@ -870,7 +863,7 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
                   micOn={peer.micOn}
                   camOn={peer.camOn}
                   handRaised={peer.handRaised}
-                  isVirtual={peer.isVirtual}
+                  screenSharing={peer.screenSharing}
                   stream={peer.stream}
                 />
               ))}
@@ -949,7 +942,10 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
                   />
                   <button
                     type="submit"
-                    className="p-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 cursor-pointer"
+                    aria-label="Kirim pesan"
+                    title="Kirim pesan"
+                    disabled={!chatInput.trim()}
+                    className="p-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     <Send className="w-4 h-4" />
                   </button>
@@ -1002,7 +998,7 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
         )}
       </div>
 
-      {/* Bottom Zoom Controls Bar */}
+      {/* Kontrol Rapat */}
       <div className="px-4 py-3 bg-[#0F172A] border-t border-white/10 flex flex-wrap items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-2">
           <button
@@ -1013,7 +1009,7 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
             }`}
           >
             {micOn ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
-            <span>{micOn ? 'Mute' : 'Unmute'}</span>
+            <span>{micOn ? 'Matikan Mic' : 'Nyalakan Mic'}</span>
           </button>
 
           <button
@@ -1024,7 +1020,7 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
             }`}
           >
             {camOn ? <Video className="w-4 h-4" /> : <VideoOff className="w-4 h-4" />}
-            <span>{camOn ? 'Stop Video' : 'Start Video'}</span>
+            <span>{camOn ? 'Matikan Kamera' : 'Nyalakan Kamera'}</span>
           </button>
         </div>
 
@@ -1039,7 +1035,7 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
             }`}
           >
             {screenSharing ? <MonitorOff className="w-4 h-4" /> : <MonitorUp className="w-4 h-4" />}
-            <span>{screenSharing ? 'Stop Share' : 'Share Screen'}</span>
+            <span>{screenSharing ? 'Hentikan berbagi' : 'Bagikan layar'}</span>
           </button>
 
           <button
@@ -1053,19 +1049,6 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
           >
             <Hand className="w-4 h-4" />
             <span>Angkat Tangan</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setIsRecording((r) => !r)}
-            className={`flex flex-col items-center gap-1 px-3.5 py-2 rounded-xl text-[11px] font-medium cursor-pointer transition ${
-              isRecording
-                ? 'bg-red-500/25 border border-red-400 text-red-300'
-                : 'bg-white/10 hover:bg-white/15 text-white'
-            }`}
-          >
-            <CircleDot className="w-4 h-4" />
-            <span>{isRecording ? 'Berhenti Rekam' : 'Rekam'}</span>
           </button>
 
           <button
@@ -1103,7 +1086,7 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
             }`}
           >
             <MessageSquare className="w-4 h-4" />
-            <span>Chat</span>
+            <span>Obrolan</span>
             {unreadChat > 0 && (
               <span className="absolute top-1 right-1 w-4 h-4 rounded-full bg-emerald-400 text-slate-950 text-[10px] font-bold flex items-center justify-center">
                 {unreadChat}
