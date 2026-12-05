@@ -251,7 +251,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterPortal }) => {
 
       {/* TOP SCROLL PROGRESS LINE */}
       <div className="fixed top-0 left-0 right-0 h-[2px] z-40 bg-transparent pointer-events-none">
-        <div className="jamtara-scroll-progress h-full w-full origin-left scale-x-0 bg-[#38BDF8]" />
+        <div className="jamtara-scroll-progress h-full w-full origin-left scale-x-0 bg-[#9E1B1E]" />
       </div>
 
       {/* INSTITUTIONAL TOP BAR */}
@@ -265,9 +265,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterPortal }) => {
             <div className="leading-none">
               <span className="font-serif-legal text-base sm:text-lg font-semibold tracking-wide text-white">
                 KANTOR HUKUM JAMTARA
-              </span>
-              <span className="block text-[10px] tracking-[0.14em] uppercase text-slate-400 mt-0.5 font-mono-code">
-                Sistem Manajemen Internal
               </span>
             </div>
           </a>
@@ -326,7 +323,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterPortal }) => {
               key={item.href}
               href={item.href}
               onClick={() => setMenuOpen(false)}
-              className="block font-serif-legal text-2xl text-white hover:text-[#7DD3FC] transition-colors"
+              className="block font-serif-legal text-2xl text-white hover:text-[#36B3E5] transition-colors"
             >
               {item.label}
             </a>
@@ -362,14 +359,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterPortal }) => {
         <div className="max-w-7xl mx-auto w-full grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center relative z-10">
           <div className="lg:col-span-6 space-y-6">
             <div className="hero-stagger">
-              <span className="inline-block text-[11px] uppercase tracking-[0.18em] font-semibold text-[#7DD3FC]">
+              <span className="inline-block text-[11px] uppercase tracking-[0.18em] font-semibold text-[#D4A039]">
                 Fiat Justitia Et Pereat Mundus
               </span>
             </div>
 
             <h1 className="hero-stagger font-serif-legal text-4xl sm:text-5xl lg:text-6xl font-semibold tracking-tight leading-[1.12] text-white text-balance">
               Ketertiban Berkas,{' '}
-              <span className="italic font-medium text-[#7DD3FC] pb-1 inline-block">
+              <span className="italic font-medium text-[#36B3E5] pb-1 inline-block">
                 Kehormatan Advokat.
               </span>
             </h1>
@@ -450,7 +447,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterPortal }) => {
                   >
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <span className="font-mono-code text-[11px] text-[#7DD3FC]">{r.code}</span>
+                        <span className="font-mono-code text-[11px] text-[#36B3E5]">{r.code}</span>
                         <span className="text-xs sm:text-sm font-semibold text-white truncate">
                           {r.label}
                         </span>
@@ -459,7 +456,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterPortal }) => {
                     </div>
 
                     {previewRole === 'KEPALA' ? (
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#0284C7]/20 border border-[#38BDF8]/35 text-[#BAE6FD] text-[11px] font-medium shrink-0">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#176B8A]/20 border border-[#36B3E5]/35 text-[#BAE6FD] text-[11px] font-medium shrink-0">
                         <ShieldCheck weight="light" className="w-3.5 h-3.5" />
                         Tanpa Sandi
                       </span>
@@ -475,7 +472,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterPortal }) => {
 
               <div className="rounded-xl bg-[#0B182B]/90 border border-white/10 px-4 py-3.5 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-lg bg-white/[0.06] border border-white/10 text-[#7DD3FC] flex items-center justify-center shrink-0">
+                  <div className="w-9 h-9 rounded-lg bg-white/[0.06] border border-white/10 text-[#36B3E5] flex items-center justify-center shrink-0">
                     <VideoCamera weight="light" className="w-5 h-5" />
                   </div>
                   <div>
@@ -527,7 +524,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterPortal }) => {
                   >
                     <span
                       className={`font-mono-code text-xs font-semibold ${
-                        isActive ? 'text-[#7DD3FC]' : 'text-slate-400'
+                        isActive ? 'text-[#36B3E5]' : 'text-slate-400'
                       }`}
                     >
                       {item.num}
@@ -554,7 +551,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterPortal }) => {
                   <div className="rounded-2xl bg-white border border-slate-200/90 p-7 sm:p-9 shadow-[0_20px_50px_rgba(11,24,43,0.07)] space-y-5">
                     <div className="flex items-center justify-between gap-4">
                       <div className="flex items-center gap-3">
-                        <span className="w-7 h-7 rounded-md bg-[#0B182B] text-[#7DD3FC] font-mono-code text-xs font-semibold flex items-center justify-center">
+                        <span className="w-7 h-7 rounded-md bg-[#0B182B] text-[#36B3E5] font-mono-code text-xs font-semibold flex items-center justify-center">
                           {item.num}
                         </span>
                         <span className="font-mono-code text-xs font-medium text-slate-500">
@@ -579,7 +576,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterPortal }) => {
                           key={tag}
                           className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-slate-50 border border-slate-200/80 text-xs font-medium text-slate-700"
                         >
-                          <CheckCircle weight="light" className="w-3.5 h-3.5 text-[#0284C7]" />
+                          <CheckCircle weight="light" className="w-3.5 h-3.5 text-[#176B8A]" />
                           {tag}
                         </span>
                       ))}
@@ -612,10 +609,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterPortal }) => {
             <Reveal delayMs={60} className="md:col-span-7">
               <div className="h-full rounded-2xl bg-[#0F2038] border border-white/10 p-7 sm:p-9 flex flex-col justify-between gap-6">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-medium text-[#7DD3FC]">
+                  <span className="text-xs font-medium text-[#36B3E5]">
                     Rahasia Jabatan Advokat
                   </span>
-                  <div className="w-10 h-10 rounded-lg bg-white/[0.06] border border-white/10 flex items-center justify-center text-[#7DD3FC]">
+                  <div className="w-10 h-10 rounded-lg bg-white/[0.06] border border-white/10 flex items-center justify-center text-[#36B3E5]">
                     <LockKey weight="light" className="w-5 h-5" />
                   </div>
                 </div>
@@ -631,12 +628,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterPortal }) => {
             </Reveal>
 
             <Reveal delayMs={140} className="md:col-span-5">
-              <div className="h-full rounded-2xl bg-[#122746] border border-[#38BDF8]/25 p-7 sm:p-9 flex flex-col justify-between gap-6">
+              <div className="h-full rounded-2xl bg-[#122746] border border-[#36B3E5]/25 p-7 sm:p-9 flex flex-col justify-between gap-6">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-medium text-[#7DD3FC]">
+                  <span className="text-xs font-medium text-[#36B3E5]">
                     Wewenang Pimpinan Firma
                   </span>
-                  <div className="w-10 h-10 rounded-lg bg-[#0284C7]/20 border border-[#38BDF8]/30 flex items-center justify-center text-white">
+                  <div className="w-10 h-10 rounded-lg bg-[#176B8A]/20 border border-[#36B3E5]/30 flex items-center justify-center text-white">
                     <ShieldCheck weight="light" className="w-5 h-5" />
                   </div>
                 </div>
@@ -659,7 +656,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterPortal }) => {
               className="scroll-mt-20 rounded-2xl bg-[#0F2038] border border-white/12 p-7 sm:p-10 grid lg:grid-cols-12 gap-8 items-center"
             >
               <div className="lg:col-span-7 space-y-4">
-                <div className="inline-flex items-center gap-2 text-xs font-medium text-[#7DD3FC]">
+                <div className="inline-flex items-center gap-2 text-xs font-medium text-[#36B3E5]">
                   <VideoCamera weight="light" className="w-4 h-4" />
                   Forum Musyawarah &amp; Gelar Perkara
                 </div>
@@ -691,7 +688,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterPortal }) => {
                     key={m.code}
                     className="rounded-xl bg-[#0B182B] border border-white/10 p-4"
                   >
-                    <div className="font-mono-code text-[10px] text-[#7DD3FC]">{m.code}</div>
+                    <div className="font-mono-code text-[10px] text-[#36B3E5]">{m.code}</div>
                     <div className="text-xs font-semibold text-white mt-1">{m.label}</div>
                   </div>
                 ))}
@@ -705,7 +702,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterPortal }) => {
       <section id="direktori" className="scroll-mt-20 pt-24 pb-28 md:pt-28 md:pb-36 px-4 sm:px-6 bg-[#F8FAFC]">
         <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
           <Reveal className="lg:col-span-5 space-y-6">
-            <span className="inline-block text-[11px] uppercase tracking-[0.18em] font-semibold text-[#0369A1]">
+            <span className="inline-block text-[11px] uppercase tracking-[0.18em] font-semibold text-[#176B8A]">
               Ketentuan Masuk Kamar Kerja
             </span>
             <h2 className="font-serif-legal text-3xl sm:text-4xl font-semibold tracking-tight leading-[1.15] text-[#0B182B] text-balance">
@@ -714,19 +711,19 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterPortal }) => {
 
             <div className="space-y-3.5 text-sm text-slate-700 leading-relaxed">
               <div className="flex items-start gap-3">
-                <Key weight="light" className="w-5 h-5 text-[#0284C7] shrink-0 mt-0.5" />
+                <Key weight="light" className="w-5 h-5 text-[#176B8A] shrink-0 mt-0.5" />
                 <span>
                   <strong className="text-[#0B182B]">Advokat Divisi:</strong> Wajib masuk menggunakan akun pribadi lalu memasukkan sandi kamar sebelum membuka berkas perkara.
                 </span>
               </div>
               <div className="flex items-start gap-3">
-                <ShieldCheck weight="light" className="w-5 h-5 text-[#0284C7] shrink-0 mt-0.5" />
+                <ShieldCheck weight="light" className="w-5 h-5 text-[#176B8A] shrink-0 mt-0.5" />
                 <span>
                   <strong className="text-[#0B182B]">Kepala Pengacara:</strong> Memiliki hak akses penuh untuk memasuki seluruh kamar kerja pengacara tanpa sandi ruangan.
                 </span>
               </div>
               <div className="flex items-start gap-3">
-                <BookOpenText weight="light" className="w-5 h-5 text-[#0284C7] shrink-0 mt-0.5" />
+                <BookOpenText weight="light" className="w-5 h-5 text-[#176B8A] shrink-0 mt-0.5" />
                 <span>
                   <strong className="text-[#0B182B]">Asas Kerahasiaan:</strong> Situs ini diperuntukkan semata-mata bagi advokat dan pimpinan internal Kantor Hukum Jamtara.
                 </span>
@@ -816,7 +813,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterPortal }) => {
                     >
                       <div>
                         <div className="flex items-center gap-2">
-                          <span className="font-mono-code text-[11px] font-semibold px-2 py-0.5 rounded bg-[#0B182B] text-[#7DD3FC]">
+                          <span className="font-mono-code text-[11px] font-semibold px-2 py-0.5 rounded bg-[#0B182B] text-[#36B3E5]">
                             {chamber.code}
                           </span>
                           <span className="text-sm font-semibold text-[#0B182B]">
@@ -831,7 +828,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterPortal }) => {
                       <span
                         className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium shrink-0 self-start sm:self-center ${
                           chamber.accessType === 'KEPALA'
-                            ? 'bg-[#0284C7]/10 text-[#0369A1] border border-[#0284C7]/25'
+                            ? 'bg-[#176B8A]/10 text-[#176B8A] border border-[#176B8A]/25'
                             : 'bg-white text-slate-700 border border-slate-200'
                         }`}
                       >
