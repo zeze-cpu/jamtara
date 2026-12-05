@@ -116,6 +116,18 @@ export function attachMeetingWebSocket(httpServer) {
       const room = meetingRooms.get(joinedRoomId);
       if (!room) return;
 
+      if (msg.type === 'end-room') {
+        const serialized = JSON.stringify({ type: 'room-ended' });
+        for (const client of room.values()) {
+          if (client.ws.readyState === 1) {
+            client.ws.send(serialized);
+            client.ws.close();
+          }
+        }
+        meetingRooms.delete(joinedRoomId);
+        return;
+      }
+
       if (msg.type === 'state-update') {
         const me = room.get(myPeerId);
         if (me) {

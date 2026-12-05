@@ -11,7 +11,6 @@ import { MeetingRoom } from './components/MeetingRoom';
 import type {
   HeadOverview,
   LawyerRoomSummary,
-  MeetingRoomMeta,
   RoomWorkspace,
   UserProfile,
 } from './types/office';
@@ -23,8 +22,10 @@ export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<ActiveTab>('directory');
 
   const [rooms, setRooms] = useState<LawyerRoomSummary[]>([]);
-  const [meetings, setMeetings] = useState<MeetingRoomMeta[]>([]);
   const [headOverview, setHeadOverview] = useState<HeadOverview | null>(null);
+  const [officeDataLoading, setOfficeDataLoading] = useState(false);
+  const [roomsError, setRoomsError] = useState('');
+  const [headOverviewError, setHeadOverviewError] = useState('');
   const [activeWorkspace, setActiveWorkspace] = useState<RoomWorkspace | null>(null);
 
   // Password prompt state when a regular lawyer tries to enter a locked room
@@ -33,13 +34,39 @@ export const App: React.FC = () => {
   const [unlockError, setUnlockError] = useState('');
 
   const loadOfficeData = useCallback(async (currentUser: UserProfile) => {
-    const [roomsRes, meetingsRes] = await Promise.all([api.getRooms(), api.getMeetings()]);
-    setRooms(roomsRes.rooms);
-    setMeetings(meetingsRes.meetings);
-    if (currentUser.role === 'KEPALA_PENGACARA') {
-      const headRes = await api.getHeadOverview();
-      setHeadOverview(headRes.overview);
+    setOfficeDataLoading(true);
+    setRoomsError('');
+    setHeadOverviewError('');
+    const headRole = currentUser.role === 'KEPALA_PENGACARA';
+    const [roomsResult, headResult] = await Promise.allSettled([
+      api.getRooms(),
+      headRole ? api.getHeadOverview() : Promise.resolve(null),
+    ]);
+
+    if (roomsResult.status === 'fulfilled') {
+      setRooms(roomsResult.value.rooms);
+      setRoomsError('');
+    } else {
+      setRoomsError(
+        roomsResult.reason instanceof Error
+          ? roomsResult.reason.message
+          : 'Daftar ruang kerja gagal dimuat.'
+      );
     }
+
+    if (headRole) {
+      if (headResult.status === 'fulfilled' && headResult.value) {
+        setHeadOverview(headResult.value.overview);
+        setHeadOverviewError('');
+      } else if (headResult.status === 'rejected') {
+        setHeadOverviewError(
+          headResult.reason instanceof Error
+            ? headResult.reason.message
+            : 'Ringkasan supervisi gagal dimuat.'
+        );
+      }
+    }
+    setOfficeDataLoading(false);
   }, []);
 
   useEffect(() => {
@@ -52,6 +79,9 @@ export const App: React.FC = () => {
       .me()
       .then(async (res) => {
         setUser(res.user);
+        setActiveTab(
+          res.user.role === 'KEPALA_PENGACARA' ? 'head-panel' : 'directory'
+        );
         await loadOfficeData(res.user);
       })
       .catch(() => {
@@ -67,7 +97,7 @@ export const App: React.FC = () => {
   ) => {
     setStoredToken(token, remember);
     setUser(loggedUser);
-    setActiveTab('directory');
+    setActiveTab(loggedUser.role === 'KEPALA_PENGACARA' ? 'head-panel' : 'directory');
     setActiveWorkspace(null);
     await loadOfficeData(loggedUser);
   };
@@ -134,10 +164,6 @@ export const App: React.FC = () => {
 
   const handleCreateMeeting = async (title: string, category: string) => {
     const res = await api.createMeeting({ title, category, isConfidential: true });
-    if (user) {
-      const list = await api.getMeetings();
-      setMeetings(list.meetings);
-    }
     return res.meeting;
   };
 
@@ -179,12 +205,36 @@ export const App: React.FC = () => {
 
       <main className="flex-1">
         {activeTab === 'directory' && (
-          <OfficeDirectory
-            user={user}
-            rooms={rooms}
-            meetings={meetings}
-            onClickRoom={handleClickRoom}
-          />
+          <>
+            {roomsError && rooms.length > 0 && (
+              <div role="alert" className="max-w-7xl mx-auto mt-6 px-4 sm:px-6">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+                  <span>{roomsError}</span>
+                  <button type="button" onClick={() => void loadOfficeData(user)} className="rounded-lg border border-red-300 px-3 py-2 font-semibold hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-700">
+                    Coba lagi
+                  </button>
+                </div>
+              </div>
+            )}
+            {officeDataLoading && rooms.length === 0 ? (
+              <section aria-live="polite" className="max-w-7xl mx-auto px-4 sm:px-6 py-16 text-center">
+                <h1 className="font-serif-legal text-2xl font-semibold text-[#0F1F38]">Memuat ruang kerja</h1>
+                <p className="mt-2 text-sm text-slate-600">Mengambil daftar ruang advokat dari server.</p>
+              </section>
+            ) : roomsError && rooms.length === 0 ? (
+              <section role="alert" className="max-w-3xl mx-auto px-4 sm:px-6 py-16 text-center">
+                <div className="rounded-2xl border border-red-200 bg-white p-8 shadow-xs">
+                  <h1 className="font-serif-legal text-2xl font-semibold text-[#0F1F38]">Data ruang kerja belum tersedia</h1>
+                  <p className="mt-2 text-sm text-slate-600">{roomsError}</p>
+                  <button type="button" onClick={() => void loadOfficeData(user)} className="mt-5 rounded-xl bg-[#0F1F38] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#193055] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B48A3E] focus-visible:ring-offset-2">
+                    Coba lagi
+                  </button>
+                </div>
+              </section>
+            ) : (
+              <OfficeDirectory user={user} rooms={rooms} onClickRoom={handleClickRoom} />
+            )}
+          </>
         )}
 
         {activeTab === 'workspace' && activeWorkspace && (
@@ -192,7 +242,7 @@ export const App: React.FC = () => {
             user={user}
             workspace={activeWorkspace}
             onBack={() => {
-              setActiveTab('directory');
+              setActiveTab(user.role === 'KEPALA_PENGACARA' ? 'head-panel' : 'directory');
               loadOfficeData(user);
             }}
             onRefresh={refreshActiveWorkspace}
@@ -202,6 +252,9 @@ export const App: React.FC = () => {
         {activeTab === 'head-panel' && user.role === 'KEPALA_PENGACARA' && (
           <HeadLawyerPanel
             overview={headOverview}
+            isLoading={officeDataLoading}
+            error={headOverviewError}
+            onRetry={() => void loadOfficeData(user)}
             onEnterRoomDirectly={(roomId) => enterRoomDirect(roomId)}
           />
         )}
@@ -209,13 +262,13 @@ export const App: React.FC = () => {
         {activeTab === 'meeting' && (
           <MeetingRoom
             user={user}
-            meetings={meetings}
             initialMeeting={null}
             onExitToOffice={() => {
-              setActiveTab('directory');
+              setActiveTab(user.role === 'KEPALA_PENGACARA' ? 'head-panel' : 'directory');
               loadOfficeData(user);
             }}
             onCreateMeeting={handleCreateMeeting}
+            onEndMeeting={(meetingId) => api.deleteMeeting(meetingId)}
           />
         )}
       </main>

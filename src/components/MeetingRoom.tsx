@@ -19,10 +19,10 @@ import type { MeetingRoomMeta, UserProfile } from '../types/office';
 
 interface MeetingRoomProps {
   user: UserProfile;
-  meetings: MeetingRoomMeta[];
   initialMeeting: MeetingRoomMeta | null;
   onExitToOffice: () => void;
   onCreateMeeting: (title: string, category: string) => Promise<MeetingRoomMeta>;
+  onEndMeeting: (meetingId: string) => Promise<unknown>;
 }
 
 interface RemoteParticipant {
@@ -171,13 +171,13 @@ const VideoTile: React.FC<{
 
 export const MeetingRoom: React.FC<MeetingRoomProps> = ({
   user,
-  meetings,
   initialMeeting,
   onExitToOffice,
   onCreateMeeting,
+  onEndMeeting,
 }) => {
   const [selectedMeeting, setSelectedMeeting] = useState<MeetingRoomMeta | null>(
-    initialMeeting || meetings[0] || null
+    initialMeeting
   );
   const [inCall, setInCall] = useState(false);
   const [micOn, setMicOn] = useState(true);
@@ -190,6 +190,7 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
   const [elapsedSec, setElapsedSec] = useState(0);
   const [mediaNotice, setMediaNotice] = useState('');
   const [floatingReaction, setFloatingReaction] = useState<string | null>(null);
+  const [showEndConfirm, setShowEndConfirm] = useState(false);
 
   // Quick new room form in pre-join lobby
   const [customTitle, setCustomTitle] = useState('');
@@ -457,10 +458,39 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
         setFloatingReaction(`${msg.senderName}: ${msg.emoji}`);
         setTimeout(() => setFloatingReaction(null), 2600);
       }
+
+      if (msg.type === 'room-ended') {
+        wsRef.current?.close();
+        wsRef.current = null;
+        peersRef.current.forEach((pc) => pc.close());
+        peersRef.current.clear();
+        setRemotePeers([]);
+        stopAllMedia();
+        setInCall(false);
+        setSelectedMeeting(null);
+        onExitToOffice();
+      }
     };
   };
 
-  const leaveMeeting = () => {
+  const finishMeeting = async () => {
+    const meetingId = selectedMeeting?.id;
+    setSelectedMeeting(null);
+    onExitToOffice();
+    if (meetingId) {
+      try {
+        await onEndMeeting(meetingId);
+      } catch (error) {
+        console.error('Gagal menghapus room meeting:', error);
+      }
+    }
+  };
+
+  const endMeeting = async () => {
+    const socket = wsRef.current;
+    if (socket?.readyState === WebSocket.OPEN) {
+      socket.send(JSON.stringify({ type: 'end-room' }));
+    }
     wsRef.current?.close();
     wsRef.current = null;
     peersRef.current.forEach((pc) => pc.close());
@@ -469,6 +499,8 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
     stopAllMedia();
     setInCall(false);
     setHandRaised(false);
+    await finishMeeting();
+    setShowEndConfirm(false);
   };
 
   const toggleMic = () => {
@@ -663,31 +695,8 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
               <h2 className="text-sm font-bold uppercase tracking-wider text-slate-300">
                 Ruang rapat
               </h2>
-              <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
-                {meetings.map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => setSelectedMeeting(m)}
-                    className={`w-full text-left rounded-xl p-3 border transition cursor-pointer ${
-                      selectedMeeting?.id === m.id
-                        ? 'border-emerald-400 bg-emerald-500/15'
-                        : 'border-white/10 bg-white/5 hover:bg-white/10'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between text-[11px] font-mono-code text-emerald-300">
-                      <span>{m.id}</span>
-                      <span>{m.activeParticipants} peserta</span>
-                    </div>
-                    <div className="text-xs font-semibold text-white mt-0.5">{m.title}</div>
-                  </button>
-                ))}
-              </div>
-
               <form onSubmit={handleQuickCreateAndSelect} className="pt-2 border-t border-white/10">
-                <label className="block text-[11px] font-semibold text-slate-400 mb-1.5">
-                  {meetings.length === 0 ? 'Buat ruang rapat' : 'Atau buat ruang rapat baru'}
-                </label>
+                <label className="block text-[11px] font-semibold text-slate-400 mb-1.5">Buat ruang rapat</label>
                 <div className="flex gap-2">
                   <input
                     type="text"
@@ -721,7 +730,7 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
               )}
               <button
                 type="button"
-                onClick={onExitToOffice}
+                onClick={() => void finishMeeting()}
                 className="w-full py-2.5 rounded-xl border border-white/15 text-xs font-medium text-slate-300 hover:bg-white/10 cursor-pointer"
               >
                 Kembali ke Denah Kantor
@@ -1097,13 +1106,25 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
 
         <button
           type="button"
-          onClick={leaveMeeting}
+          onClick={() => setShowEndConfirm(true)}
           className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold cursor-pointer transition"
         >
           <PhoneOff className="w-4 h-4" />
-          Keluar Rapat
+          Akhiri Room
         </button>
       </div>
+      {showEndConfirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+          <div role="dialog" aria-modal="true" aria-labelledby="end-meeting-title" className="w-full max-w-md rounded-2xl border border-white/10 bg-[#0F172A] p-6 text-white shadow-2xl">
+            <h2 id="end-meeting-title" className="text-lg font-semibold">Akhiri room rapat?</h2>
+            <p className="mt-2 text-sm text-slate-300">Semua peserta akan dikeluarkan dan room ini dihapus. Anda perlu membuat room baru untuk rapat berikutnya.</p>
+            <div className="mt-6 flex justify-end gap-3">
+              <button type="button" onClick={() => setShowEndConfirm(false)} className="rounded-lg border border-white/15 px-4 py-2 text-sm hover:bg-white/10">Batal</button>
+              <button type="button" onClick={() => void endMeeting()} className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold hover:bg-red-700">Ya, akhiri room</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

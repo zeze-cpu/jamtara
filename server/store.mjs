@@ -51,6 +51,7 @@ export class JamtaraStore {
       ...this.dbConfig,
       waitForConnections: true,
       connectionLimit: 10,
+      connectTimeout: 10000,
       dateStrings: true,
     });
 
@@ -298,9 +299,13 @@ export class JamtaraStore {
     };
   }
 
+  queryWithTimeout(sql, values = []) {
+    return this.pool.query({ sql, values, timeout: 10000 });
+  }
+
   async authenticate(username, password) {
     const normalized = String(username || '').trim().toLowerCase();
-    const [rows] = await this.pool.query('SELECT * FROM users WHERE LOWER(username) = ? LIMIT 1', [
+    const [rows] = await this.queryWithTimeout('SELECT * FROM users WHERE LOWER(username) = ? LIMIT 1', [
       normalized,
     ]);
     const user = rows[0];
@@ -309,7 +314,7 @@ export class JamtaraStore {
     }
 
     const token = crypto.randomBytes(24).toString('hex');
-    await this.pool.query(
+    await this.queryWithTimeout(
       'INSERT INTO user_sessions (token, user_id, unlocked_rooms_json) VALUES (?, ?, ?)',
       [token, user.id, JSON.stringify([])]
     );
@@ -322,7 +327,7 @@ export class JamtaraStore {
 
   async getSession(token) {
     if (!token) return null;
-    const [rows] = await this.pool.query(
+    const [rows] = await this.queryWithTimeout(
       `SELECT s.token, s.unlocked_rooms_json, u.*
        FROM user_sessions s
        JOIN users u ON u.id = s.user_id
@@ -365,7 +370,7 @@ export class JamtaraStore {
     const { session, user } = sessionInfo;
     const isHead = user.role === 'KEPALA_PENGACARA';
 
-    const [rooms] = await this.pool.query(
+    const [rooms] = await this.queryWithTimeout(
       `SELECT r.*, u.name AS owner_name, u.title AS owner_title, u.nia AS owner_nia, u.avatar_color AS owner_avatar_color,
         (SELECT COUNT(*) FROM legal_cases c WHERE c.room_id = r.id) AS case_count,
         (SELECT COUNT(*) FROM legal_drafts d WHERE d.room_id = r.id) AS draft_count,
@@ -721,7 +726,7 @@ export class JamtaraStore {
   }
 
   async getHeadOverview() {
-    const [rooms] = await this.pool.query(
+    const [rooms] = await this.queryWithTimeout(
       `SELECT r.id, r.room_number, r.name, r.division, u.name AS owner_name, u.title AS owner_title,
         (SELECT COUNT(*) FROM legal_cases c WHERE c.room_id = r.id) AS case_count,
         (SELECT COUNT(*) FROM legal_drafts d WHERE d.room_id = r.id) AS draft_count,
@@ -732,14 +737,14 @@ export class JamtaraStore {
        ORDER BY r.room_number ASC`
     );
 
-    const [totals] = await this.pool.query(
+    const [totals] = await this.queryWithTimeout(
       `SELECT
         (SELECT COUNT(*) FROM legal_cases) AS total_cases,
         (SELECT COUNT(*) FROM legal_drafts) AS total_drafts,
         (SELECT COUNT(*) FROM legal_drafts WHERE review_status = 'Menunggu Review') AS pending_review_count`
     );
 
-    const [pendingDrafts] = await this.pool.query(
+    const [pendingDrafts] = await this.queryWithTimeout(
       `SELECT d.*, r.name AS room_name, r.room_number
        FROM legal_drafts d
        JOIN lawyer_rooms r ON r.id = d.room_id
@@ -835,5 +840,10 @@ export class JamtaraStore {
       isConfidential,
       createdAt: new Date().toISOString(),
     };
+  }
+
+  async deleteMeetingRoom(id) {
+    const [result] = await this.pool.query('DELETE FROM meeting_rooms WHERE id = ?', [id]);
+    return result.affectedRows > 0;
   }
 }

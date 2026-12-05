@@ -29,6 +29,8 @@ export function setStoredToken(token: string | null, remember = true) {
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = getStoredToken();
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), 15000);
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...(options.headers as Record<string, string> | undefined),
@@ -36,16 +38,25 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   if (token) {
     headers.Authorization = `Bearer ${token}`;
   }
-  const res = await fetch(path, { ...options, headers });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    if (data.error) throw new Error(data.error);
-    if (res.status >= 500) {
-      throw new Error('Server API atau database sedang tidak tersedia. Pastikan MySQL XAMPP aktif, lalu mulai ulang server.');
+  try {
+    const res = await fetch(path, { ...options, headers, signal: controller.signal });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      if (data.error) throw new Error(data.error);
+      if (res.status >= 500) {
+        throw new Error('Server API atau database sedang tidak tersedia. Pastikan MySQL XAMPP aktif, lalu mulai ulang server.');
+      }
+      throw new Error(`Permintaan gagal (${res.status})`);
     }
-    throw new Error(`Permintaan gagal (${res.status})`);
+    return data as T;
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new Error('Server tidak merespons dalam 15 detik. Periksa layanan API dan MySQL, lalu coba lagi.');
+    }
+    throw err;
+  } finally {
+    window.clearTimeout(timeoutId);
   }
-  return data as T;
 }
 
 export const api = {
@@ -127,6 +138,11 @@ export const api = {
     return request<{ meeting: MeetingRoomMeta }>('/api/meetings', {
       method: 'POST',
       body: JSON.stringify(payload),
+    });
+  },
+  deleteMeeting(meetingId: string) {
+    return request<{ ok: boolean }>(`/api/meetings/${encodeURIComponent(meetingId)}`, {
+      method: 'DELETE',
     });
   },
 };

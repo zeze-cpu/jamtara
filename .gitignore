@@ -6,6 +6,7 @@ dist/
 # Agent / editor tooling (excluded per user request)
 .agents/
 .gemini/
+/skills/
 
 # Runtime / environment
 .env

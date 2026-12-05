@@ -239,9 +239,23 @@ app.post('/api/meetings', requireAuth, async (req, res, next) => {
   }
 });
 
+app.delete('/api/meetings/:meetingId', requireAuth, async (req, res, next) => {
+  try {
+    await store.deleteMeetingRoom(req.params.meetingId);
+    res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
 app.use((err, _req, res, _next) => {
   console.error('[API Error]', err);
-  const databaseUnavailable = err?.code === 'ECONNREFUSED' || err?.code === 'PROTOCOL_CONNECTION_LOST';
+  const databaseUnavailable = [
+    'ECONNREFUSED',
+    'PROTOCOL_CONNECTION_LOST',
+    'PROTOCOL_SEQUENCE_TIMEOUT',
+    'ETIMEDOUT',
+  ].includes(err?.code);
   res.status(500).json({
     error: databaseUnavailable
       ? 'Server database tidak dapat dihubungi. Pastikan MySQL di XAMPP sudah berjalan.'
