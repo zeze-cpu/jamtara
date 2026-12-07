@@ -4,6 +4,7 @@ import type {
   LegalDraft,
   LawyerRoomSummary,
   MeetingRoomMeta,
+  OfficeNotification,
   RoomWorkspace,
   UserProfile,
   WorkLog,
@@ -130,6 +131,15 @@ export const api = {
   },
   getHeadOverview() {
     return request<{ overview: HeadOverview }>('/api/head/overview');
+  },
+  getNotifications() {
+    return request<{ notifications: OfficeNotification[] }>('/api/notifications');
+  },
+  markNotificationRead(notificationId: string) {
+    return request<{ ok: boolean }>(`/api/notifications/${encodeURIComponent(notificationId)}/read`, { method: 'PATCH' });
+  },
+  markAllNotificationsRead() {
+    return request<{ updated: number }>('/api/notifications/read-all', { method: 'PATCH' });
   },
   getMeetings() {
     return request<{ meetings: MeetingRoomMeta[] }>('/api/meetings');

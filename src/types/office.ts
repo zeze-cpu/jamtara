@@ -26,6 +26,7 @@ export interface LawyerRoomSummary {
   caseCount: number;
   draftCount: number;
   pendingReviewCount: number;
+  totalBillableHours: number;
   isUnlocked: boolean;
   requiresPassword: boolean;
   canBypassWithoutPassword: boolean;
@@ -123,4 +124,17 @@ export interface MeetingRoomMeta {
   isConfidential: boolean;
   createdAt: string;
   activeParticipants: number;
+}
+
+export interface OfficeNotification {
+  id: string;
+  type: string;
+  title: string;
+  message: string;
+  entityId: string;
+  roomId: string;
+  roomNumber: string;
+  roomName: string;
+  isRead: boolean;
+  createdAt: string;
 }

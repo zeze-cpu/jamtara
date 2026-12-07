@@ -111,3 +111,22 @@ CREATE TABLE IF NOT EXISTS `user_sessions` (
   KEY `idx_sessions_user` (`user_id`),
   CONSTRAINT `fk_sessions_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `office_notifications` (
+  `id` VARCHAR(64) NOT NULL,
+  `recipient_user_id` VARCHAR(64) NOT NULL,
+  `type` VARCHAR(40) NOT NULL,
+  `title` VARCHAR(180) NOT NULL,
+  `message` VARCHAR(500) NOT NULL,
+  `entity_id` VARCHAR(64) NOT NULL,
+  `room_id` VARCHAR(64) NOT NULL,
+  `is_read` TINYINT(1) NOT NULL DEFAULT 0,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `read_at` DATETIME NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_notifications_recipient_event` (`recipient_user_id`, `type`, `entity_id`),
+  KEY `idx_notifications_recipient_unread` (`recipient_user_id`, `is_read`, `created_at`),
+  KEY `idx_notifications_created` (`created_at`),
+  CONSTRAINT `fk_notifications_recipient` FOREIGN KEY (`recipient_user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_notifications_room` FOREIGN KEY (`room_id`) REFERENCES `lawyer_rooms` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

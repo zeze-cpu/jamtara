@@ -29,18 +29,18 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({
   const homeTab: ActiveTab = isHead ? 'head-panel' : 'directory';
 
   return (
-    <header className="sticky top-0 z-30 bg-[#0B182B] text-white border-b border-[#38BDF8]/25 shadow-sm">
+    <header className="sticky top-0 z-30 bg-[#0B182B] text-white border-b border-[#36B3E5]/20 shadow-sm">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
         {/* Brand */}
         <button
           type="button"
           onClick={() => onSelectTab(homeTab)}
-          className="flex items-center gap-3 text-left cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9B46A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B182B] rounded-lg"
+          className="flex items-center gap-3 text-left cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#36B3E5] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B182B] rounded-lg"
         >
           <JamtaraCrest className="w-10 h-10 shrink-0 transition group-hover:scale-105" />
           <div className="whitespace-nowrap">
             <div className="font-serif-legal text-lg font-semibold leading-none tracking-wide">
-              KANTOR HUKUM <span className="text-[#38BDF8] font-normal">JAMTARA</span>
+              KANTOR HUKUM <span className="text-[#36B3E5] font-normal">JAMTARA</span>
             </div>
           </div>
         </button>
@@ -50,9 +50,9 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({
           <button
             type="button"
             onClick={() => onSelectTab(homeTab)}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9B46A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B182B] ${
+            className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#36B3E5] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B182B] ${
               activeTab === homeTab
-                ? 'bg-white/15 text-[#E6C98A]'
+                ? 'bg-white/10 text-[#36B3E5]'
                 : 'text-slate-300 hover:bg-white/10 hover:text-white'
             }`}
           >
@@ -64,9 +64,9 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({
             <button
               type="button"
               onClick={() => onSelectTab('workspace')}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9B46A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B182B] ${
+              className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#36B3E5] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B182B] ${
                 activeTab === 'workspace'
-                  ? 'bg-white/15 text-[#E6C98A]'
+                  ? 'bg-white/10 text-[#36B3E5]'
                   : 'text-slate-300 hover:bg-white/10 hover:text-white'
               }`}
             >
@@ -78,10 +78,10 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({
           <button
             type="button"
             onClick={() => onSelectTab('meeting')}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9B46A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B182B] ${
+            className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#36B3E5] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B182B] ${
               activeTab === 'meeting'
-                ? 'bg-emerald-500 text-slate-950 font-semibold'
-                : 'bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25 border border-emerald-400/30'
+                ? 'bg-[#36B3E5] text-[#0B182B] font-semibold'
+                : 'bg-[#36B3E5]/10 text-[#72CEF2] hover:bg-[#36B3E5]/20 border border-[#36B3E5]/25'
             }`}
           >
             <Video className="w-4 h-4" />
@@ -94,7 +94,7 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({
           <div className="hidden md:flex flex-col items-end">
             <div className="text-xs font-semibold text-white flex items-center gap-1.5 whitespace-nowrap">
               {isHead && (
-                <span className="px-1.5 py-0.5 rounded bg-[#B48A3E]/25 border border-[#B48A3E]/50 text-[#E6C98A] text-[11px] font-bold uppercase">
+                <span className="px-1.5 py-0.5 rounded bg-[#D4A039]/15 border border-[#D4A039]/35 text-[#E5BD69] text-[11px] font-bold uppercase">
                   Kepala Pengacara
                 </span>
               )}
@@ -107,7 +107,7 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({
             type="button"
             onClick={onLogout}
             title="Keluar dari akun"
-            className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg border border-white/15 text-xs font-medium text-slate-200 hover:bg-white/10 transition cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D9B46A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B182B]"
+            className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg border border-white/15 text-xs font-medium text-slate-200 hover:bg-white/10 transition cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#36B3E5] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B182B]"
           >
             <span className="hidden sm:inline">Keluar</span>
           </button>

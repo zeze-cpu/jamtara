@@ -212,6 +212,37 @@ app.get('/api/head/overview', requireAuth, async (req, res, next) => {
   }
 });
 
+app.get('/api/notifications', requireAuth, async (req, res, next) => {
+  try {
+    const notifications = await store.listNotifications(req.sessionInfo.user.id);
+    res.json({ notifications });
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.patch('/api/notifications/read-all', requireAuth, async (req, res, next) => {
+  try {
+    const updated = await store.markAllNotificationsRead(req.sessionInfo.user.id);
+    res.json({ updated });
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.patch('/api/notifications/:notificationId/read', requireAuth, async (req, res, next) => {
+  try {
+    const updated = await store.markNotificationRead(
+      req.sessionInfo.user.id,
+      req.params.notificationId
+    );
+    if (!updated) return res.status(404).json({ error: 'Notifikasi tidak ditemukan.' });
+    res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
 app.get('/api/meetings', requireAuth, async (_req, res, next) => {
   try {
     const list = await store.listMeetingRooms();

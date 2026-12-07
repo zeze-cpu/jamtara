@@ -103,7 +103,7 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
 
       {/* Centered Floating Split Card (Balanced 740px landscape proportions) */}
       <div
-        className={`relative z-10 w-full max-w-[740px] md:min-h-[420px] rounded-xl overflow-hidden bg-white shadow-[0_28px_80px_rgba(4,12,26,0.55)] ring-1 ring-black/10 grid grid-cols-1 md:grid-cols-12 transition-all duration-300 ease-out motion-reduce:transition-none ${
+        className={`relative z-10 w-full max-w-[760px] md:min-h-[430px] overflow-hidden rounded-2xl bg-[#F8F7F2] shadow-[0_32px_100px_rgba(4,12,26,0.6)] ring-1 ring-white/20 grid grid-cols-1 md:grid-cols-12 transition-all duration-300 ease-out motion-reduce:transition-none ${
           isOpen ? 'scale-100 translate-y-0 opacity-100' : 'scale-95 translate-y-3 opacity-0'
         }`}
       >
@@ -112,18 +112,18 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
           type="button"
           onClick={handleClose}
           aria-label="Tutup jendela masuk"
-          className="absolute top-3.5 right-3.5 z-20 w-8 h-8 rounded-md flex items-center justify-center text-white/80 md:text-slate-400 hover:text-white md:hover:text-[#0B182B] hover:bg-white/10 md:hover:bg-slate-100 transition-colors cursor-pointer"
+          className="absolute top-3.5 right-3.5 z-20 flex h-9 w-9 items-center justify-center rounded-full text-white/75 transition-colors hover:bg-white/10 hover:text-white md:text-slate-500 md:hover:bg-[#9E1B1E]/5 md:hover:text-[#9E1B1E]"
         >
           <X weight="regular" className="w-4 h-4" />
         </button>
 
         {/* LEFT PANEL: Jamtara Institutional Blue Brand Block (~55% width) */}
-        <div className="md:col-span-7 bg-gradient-to-br from-[#0E4D85] via-[#0C3B69] to-[#0B2342] text-white px-7 py-7 sm:px-10 sm:py-10 flex flex-col justify-center relative overflow-hidden">
+        <div className="relative flex flex-col justify-center overflow-hidden bg-[#0B182B] px-7 py-8 text-white sm:px-10 sm:py-10 md:col-span-7">
           <div
             className="absolute inset-0 pointer-events-none opacity-20"
             style={{
               backgroundImage:
-                'radial-gradient(circle at 15% 15%, rgba(54,179,229,0.5), transparent 55%)',
+                'radial-gradient(circle at 15% 15%, rgba(54,179,229,0.28), transparent 48%), radial-gradient(circle at 88% 92%, rgba(158,27,30,0.16), transparent 32%)',
             }}
           />
 
@@ -137,35 +137,35 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
                 >
                   Kantor Hukum Jamtara
                 </h2>
-                <p className="text-xs text-sky-100/85 mt-1.5 tracking-wide">
+                <p className="mt-2 text-[10px] font-medium uppercase tracking-[0.16em] text-[#D4A039]">
                   Fiat Justitia Et Pereat Mundus
                 </p>
               </div>
             </div>
 
-            <div className="hidden sm:flex flex-col gap-3.5 mt-9 pt-6 border-t border-white/15 text-xs text-sky-50/90">
+            <div className="mt-9 hidden flex-col gap-4 border-t border-white/15 pt-6 text-xs leading-5 text-white/80 sm:flex">
               <div className="flex items-center gap-3">
-                <LockKey weight="regular" className="w-4 h-4 text-[#7DD3FC] shrink-0" />
-                <span>Kamar kerja advokat terproteksi sandi pribadi</span>
+                <LockKey weight="regular" className="h-4 w-4 shrink-0 text-[#36B3E5]" />
+                <span>Ruang kerja advokat yang aman dan terjaga</span>
               </div>
               <div className="flex items-center gap-3">
-                <ShieldCheck weight="regular" className="w-4 h-4 text-[#7DD3FC] shrink-0" />
-                <span>Otoritas supervisi langsung Kepala Pengacara</span>
+                <ShieldCheck weight="regular" className="h-4 w-4 shrink-0 text-[#36B3E5]" />
+                <span>Supervisi langsung oleh Kepala Pengacara</span>
               </div>
               <div className="flex items-center gap-3">
-                <VideoCamera weight="regular" className="w-4 h-4 text-[#7DD3FC] shrink-0" />
-                <span>Forum gelar perkara &amp; rapat virtual internal</span>
+                <VideoCamera weight="regular" className="h-4 w-4 shrink-0 text-[#36B3E5]" />
+                <span>Gelar perkara dan rapat virtual internal</span>
               </div>
             </div>
           </div>
         </div>
 
         {/* RIGHT PANEL: Clean White Sign-In Form + Muted Slate Bottom Band (~45% width) */}
-        <div className="md:col-span-5 bg-white text-[#0B182B] flex flex-col justify-between">
+        <div className="flex flex-col justify-between bg-[#F8F7F2] text-[#0B182B] md:col-span-5">
           <div className="flex-1 px-7 pt-8 pb-6 sm:px-8 sm:pt-10 flex flex-col justify-center">
-            <p className="text-[13px] font-semibold text-[#0B182B] mb-4">
-              Masuk dengan akun internal
-            </p>
+            <div className="mb-5">
+              <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#176B8A]">Portal internal</p>
+            </div>
 
             {error && (
               <div className="mb-3.5 flex items-start gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-[11px] text-red-800">
@@ -176,14 +176,14 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
 
             <form onSubmit={handleSubmit} className="space-y-3.5">
               {/* Stacked Clean Input Box Group */}
-              <div className="rounded-md border border-slate-300 bg-white overflow-hidden divide-y divide-slate-200 focus-within:border-[#0E4D85] focus-within:ring-2 focus-within:ring-[#0E4D85]/15 transition">
+              <div className="overflow-hidden rounded-lg border border-[#0B182B]/15 bg-white divide-y divide-[#0B182B]/10 transition focus-within:border-[#36B3E5] focus-within:ring-2 focus-within:ring-[#36B3E5]/20">
                 <div className="relative flex items-center">
                   <label htmlFor="jamtara-split-username" className="sr-only">
                     Username
                   </label>
                   <User
                     weight="regular"
-                    className="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none"
+                    className="absolute left-3 h-4 w-4 text-slate-400 pointer-events-none"
                   />
                   <input
                     ref={usernameInputRef}
@@ -197,7 +197,7 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
                     }}
                     required
                     placeholder="Username"
-                    className="w-full bg-transparent pl-9 pr-3 py-2.5 text-xs sm:text-[13px] text-[#0B182B] placeholder:text-slate-400 focus:outline-none"
+                    className="w-full bg-transparent py-3 pl-9 pr-3 text-sm text-[#0B182B] placeholder:text-slate-400 focus:outline-none"
                   />
                 </div>
 
@@ -207,7 +207,7 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
                   </label>
                   <LockSimple
                     weight="regular"
-                    className="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none"
+                    className="absolute left-3 h-4 w-4 text-slate-400 pointer-events-none"
                   />
                   <input
                     id="jamtara-split-password"
@@ -220,7 +220,7 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
                     }}
                     required
                     placeholder="Kata sandi"
-                    className="w-full bg-transparent pl-9 pr-9 py-2.5 text-xs sm:text-[13px] text-[#0B182B] placeholder:text-slate-400 focus:outline-none"
+                    className="w-full bg-transparent py-3 pl-9 pr-9 text-sm text-[#0B182B] placeholder:text-slate-400 focus:outline-none"
                   />
                   <button
                     type="button"
@@ -240,7 +240,7 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full rounded-md bg-[#0E4D85] hover:bg-[#0B3B69] active:scale-[0.99] text-white font-semibold py-2.5 px-4 text-xs sm:text-[13px] transition-all duration-200 disabled:opacity-60 cursor-pointer shadow-xs"
+                className="w-full rounded-lg bg-[#9E1B1E] px-4 py-3 text-sm font-semibold text-white shadow-[0_8px_20px_rgba(158,27,30,0.18)] transition-all duration-200 hover:bg-[#831619] active:scale-[0.99] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#36B3E5] focus-visible:ring-offset-2"
               >
                 {loading ? 'Memverifikasi...' : 'Masuk'}
               </button>
@@ -251,7 +251,7 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
                     type="checkbox"
                     checked={rememberDevice}
                     onChange={(e) => setRememberDevice(e.target.checked)}
-                    className="rounded border-slate-300 accent-[#0E4D85]"
+                    className="rounded border-slate-300 accent-[#176B8A]"
                   />
                   Ingat sesi perangkat ini
                 </label>
@@ -260,8 +260,8 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
           </div>
 
           {/* Bottom Muted Slate Strip (Matching Reference Geometry) */}
-          <div className="bg-[#EAEEF3] border-t border-slate-200/80 px-7 py-4 text-center">
-            <span className="text-[11px] font-medium text-slate-600">
+          <div className="border-t border-[#0B182B]/10 bg-[#EEF2F4] px-7 py-4 text-center">
+            <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#475569]">
               Akses khusus internal Advokat &amp; Pimpinan
             </span>
           </div>

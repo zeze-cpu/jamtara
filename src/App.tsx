@@ -188,20 +188,24 @@ export const App: React.FC = () => {
     );
   }
 
+  const showHeadDashboard = user.role === 'KEPALA_PENGACARA' && (activeTab === 'head-panel' || activeTab === 'directory' || activeTab === 'meeting');
+
   return (
     <div className="min-h-screen flex flex-col bg-[#F8FAFC]">
-      <TopNavbar
-        user={user}
-        activeTab={activeTab}
-        activeWorkspaceName={activeWorkspace?.room.roomNumber}
-        onSelectTab={(tab) => {
-          setActiveTab(tab);
-          if (tab === 'directory' || tab === 'head-panel') {
-            loadOfficeData(user);
-          }
-        }}
-        onLogout={handleLogout}
-      />
+      {!showHeadDashboard && (
+        <TopNavbar
+          user={user}
+          activeTab={activeTab}
+          activeWorkspaceName={activeWorkspace?.room.roomNumber}
+          onSelectTab={(tab) => {
+            setActiveTab(tab);
+            if (tab === 'directory' || tab === 'head-panel') {
+              loadOfficeData(user);
+            }
+          }}
+          onLogout={handleLogout}
+        />
+      )}
 
       <main className="flex-1">
         {activeTab === 'directory' && (
@@ -232,7 +236,18 @@ export const App: React.FC = () => {
                 </div>
               </section>
             ) : (
-              <OfficeDirectory user={user} rooms={rooms} onClickRoom={handleClickRoom} />
+              <OfficeDirectory
+                user={user}
+                rooms={rooms}
+                onClickRoom={handleClickRoom}
+                overview={headOverview}
+                onSelectTab={(tab) => {
+                  setActiveTab(tab);
+                  if (tab === 'directory' || tab === 'head-panel') loadOfficeData(user);
+                }}
+                onLogout={handleLogout}
+                onOpenRoom={(roomId) => enterRoomDirect(roomId)}
+              />
             )}
           </>
         )}
@@ -251,11 +266,17 @@ export const App: React.FC = () => {
 
         {activeTab === 'head-panel' && user.role === 'KEPALA_PENGACARA' && (
           <HeadLawyerPanel
+            user={user}
             overview={headOverview}
             isLoading={officeDataLoading}
             error={headOverviewError}
             onRetry={() => void loadOfficeData(user)}
             onEnterRoomDirectly={(roomId) => enterRoomDirect(roomId)}
+            onSelectTab={(tab) => {
+              setActiveTab(tab);
+              if (tab === 'directory' || tab === 'head-panel') loadOfficeData(user);
+            }}
+            onLogout={handleLogout}
           />
         )}
 
@@ -263,6 +284,12 @@ export const App: React.FC = () => {
           <MeetingRoom
             user={user}
             initialMeeting={null}
+            overview={headOverview}
+            onSelectTab={(tab) => {
+              setActiveTab(tab);
+              if (tab === 'directory' || tab === 'head-panel') loadOfficeData(user);
+            }}
+            onLogout={handleLogout}
             onExitToOffice={() => {
               setActiveTab(user.role === 'KEPALA_PENGACARA' ? 'head-panel' : 'directory');
               loadOfficeData(user);

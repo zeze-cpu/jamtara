@@ -1,5 +1,15 @@
 import React from 'react';
+import { EnvelopeSimple, WhatsappLogo } from '@phosphor-icons/react';
 import { JamtaraCrest } from './JamtaraCrest';
+
+// Gambar sementara hasil pencarian; ganti URL ini dengan foto resmi Jamtara.
+const PAGE_IMAGES = {
+  hero: 'https://images.bannerbear.com/direct/4mGpW3zwpg0ZK0AxQw/requests/000/102/901/415/Nxmo39RaVQ90ZwOe6AOe2Ewg5/4c67d3e8d2f7ffd8f734807072118acf445a80c0.jpg',
+  litigation: 'https://images.squarespace-cdn.com/content/v1/56b4be6ec2ea51ac0c6598a4/1566328463009-KTC1DF317IM1NIF3SQN0/Criminal_Defense_Lawyer.jpg',
+  corporate: 'https://static.wixstatic.com/media/fac719_250c00201d094df2be6b981814999334~mv2.png/v1/fill/w_1536%2Ch_1024%2Cal_c/fac719_250c00201d094df2be6b981814999334~mv2.png',
+  civil: 'https://www.landmall.ng/sites/default/files/2026-05/ChatGPT%20Image%20May%2018%2C%202026%2C%2006_16_25%20PM.png',
+  approach: 'https://dlddtfevfkigcwpxjctv.supabase.co/storage/v1/object/public/attorney-photos/blog-images/business-contract-lawyer-ee154d7a.webp',
+};
 
 interface LandingPageProps {
   onEnterPortal: () => void;
@@ -11,20 +21,24 @@ const practiceAreas = [
     title: 'Pidana & litigasi',
     description:
       'Pendampingan perkara pidana, praperadilan, dan proses pembelaan di pengadilan.',
+    image: PAGE_IMAGES.litigation,
   },
   {
     number: '02',
     title: 'Korporasi & kontrak',
     description:
       'Penyusunan kontrak komersial, uji tuntas hukum, dan penanganan sengketa niaga.',
+    image: PAGE_IMAGES.corporate,
   },
   {
     number: '03',
     title: 'Perdata, agraria & HAKI',
     description:
       'Penanganan sengketa wanprestasi, perbuatan melawan hukum, pertanahan, dan kekayaan intelektual.',
+    image: PAGE_IMAGES.civil,
   },
 ];
+
 
 const principles = [
   {
@@ -44,16 +58,15 @@ const principles = [
 const navigation = [
   { href: '#beranda', label: 'Beranda' },
   { href: '#layanan', label: 'Layanan' },
-  { href: '#kegiatan', label: 'Kegiatan' },
   { href: '#pendekatan', label: 'Pendekatan' },
   { href: '#kontak', label: 'Kontak' },
 ];
 
 // Isi kanal publik di sini; data yang masih kosong tidak ditampilkan.
 const PUBLIC_CONTACT = {
-  whatsapp: '',
+  whatsapp: '+6281112134',
   phone: '',
-  email: '',
+  email: 'jamtara@gmail.com',
   address: '',
   officeHours: '',
 };
@@ -82,11 +95,11 @@ const contactChannels = [
   { label: 'Jam layanan', value: PUBLIC_CONTACT.officeHours },
 ].filter((channel) => channel.value.trim().length > 0);
 export const LandingPage: React.FC<LandingPageProps> = ({ onEnterPortal }) => (
-  <div className="min-h-screen overflow-x-clip bg-[#F8F7F2] text-[#0B182B]">
+  <div className="min-h-screen overflow-x-clip bg-[#F5F3ED] text-[#0B182B] selection:bg-[#D4A039]/30">
     <div aria-hidden="true" className="h-1 bg-[#9E1B1E]" />
 
-    <header className="sticky top-0 z-30 border-b border-[#0B182B]/10 bg-[#F8F7F2]/90 backdrop-blur-lg">
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-8 gap-y-4 px-5 py-5 sm:px-8 lg:px-12">
+    <header className="sticky top-0 z-30 border-b border-white/10 bg-[#0B182B] text-white">
+      <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-x-8 gap-y-4 px-5 py-4 sm:px-8 lg:px-14">
         <a href="#beranda" className="flex items-center gap-3" aria-label="Kantor Hukum Jamtara, beranda">
           <JamtaraCrest className="h-12 w-12 shrink-0" />
           <span className="font-serif-legal text-sm font-semibold tracking-[0.09em] sm:text-base">
@@ -100,7 +113,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterPortal }) => (
               <a
                 key={item.href}
                 href={item.href}
-                className="text-xs font-medium text-[#374151] transition-colors hover:text-[#176B8A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4A039] sm:text-sm"
+                className="text-xs font-medium text-white/75 transition-colors hover:text-[#36B3E5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#36B3E5] sm:text-sm"
               >
                 {item.label}
               </a>
@@ -109,86 +122,68 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterPortal }) => (
           <button
             type="button"
             onClick={onEnterPortal}
-            className="hidden rounded-md border border-[#0B182B]/15 px-4 py-2 text-xs font-semibold text-[#176B8A] transition-colors hover:border-[#176B8A]/40 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4A039] sm:inline-flex sm:text-sm"
+            className="hidden rounded-full border border-white/20 px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:border-[#36B3E5]/70 hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#36B3E5] sm:inline-flex sm:text-sm"
           >
-            Portal internal
+            Masuk
           </button>
         </div>
         <button
           type="button"
           onClick={onEnterPortal}
-          className="w-full border-t border-[#0B182B]/10 pt-3 text-left text-xs font-semibold text-[#176B8A] sm:hidden"
+          className="w-full border-t border-white/10 pt-3 text-left text-xs font-semibold text-white hover:text-[#36B3E5] sm:hidden"
         >
-          Portal internal <span aria-hidden="true">↗</span>
+          Portal internal
         </button>
       </div>
     </header>
 
     <main>
-      <section id="beranda" className="relative isolate scroll-mt-24">
-        <div aria-hidden="true" className="absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_78%_20%,rgba(54,179,229,0.11),transparent_38%),linear-gradient(180deg,#F8F7F2_0%,#F3F0E8_100%)]" />
-        <div className="mx-auto grid min-h-[650px] max-w-7xl items-center gap-10 px-5 py-20 sm:px-8 md:grid-cols-[1.1fr_0.9fr] md:py-28 lg:px-12">
-          <div className="relative z-10 max-w-3xl">
-            <p className="mb-6 flex items-center gap-3 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#176B8A]">
-              <span aria-hidden="true" className="h-px w-9 bg-[#D4A039]" />
-              Kantor hukum Jambi
+      <section id="beranda" className="relative isolate scroll-mt-24 overflow-hidden bg-[#0B182B] text-white">
+        <div aria-hidden="true" className="absolute inset-0 -z-10">
+          <img src={PAGE_IMAGES.hero} alt="" className="h-full w-full object-cover object-center opacity-70" />
+          <div className="absolute inset-0 bg-[linear-gradient(90deg,rgba(11,24,43,0.98)_0%,rgba(11,24,43,0.88)_35%,rgba(11,24,43,0.38)_72%,rgba(11,24,43,0.5)_100%),linear-gradient(0deg,rgba(11,24,43,0.9),transparent_45%)]" />
+        </div>
+        <div className="mx-auto flex min-h-[700px] max-w-[1440px] flex-col justify-center px-5 pb-12 pt-20 sm:px-8 sm:pt-24 lg:px-14">
+          <div className="relative z-10 max-w-[680px]">
+            <p className="mb-8 flex items-center gap-3 text-[10px] font-bold uppercase tracking-[0.24em] text-[#36B3E5]">
+              <span aria-hidden="true" className="h-px w-10 bg-[#9E1B1E]" />
+              Kantor Hukum · Jambi, Indonesia
             </p>
-            <h1 className="font-serif-legal text-[2.7rem] font-medium leading-[1.04] tracking-[-0.04em] text-[#0B182B] text-balance sm:text-6xl lg:text-[4.5rem]">
-              Langkah hukum yang baik dimulai dari pemahaman yang jernih.
+            <h1 className="font-serif-legal text-[3.2rem] font-medium leading-[0.98] tracking-[-0.045em] text-white text-balance sm:text-7xl lg:text-[5.5rem]">
+              Ketegasan hukum. <span className="text-[#36B3E5]">Kejernihan</span> langkah.
             </h1>
-            <p className="mt-7 max-w-[54ch] text-base leading-8 text-[#4B5563] sm:text-lg">
-              Kami membantu menelaah fakta, memahami pilihan hukum, dan merumuskan langkah berikutnya secara cermat.
+            <p className="mt-8 max-w-[48ch] text-base leading-8 text-white/75 sm:text-lg">
+              Pendampingan hukum yang berangkat dari pemahaman mendalam, strategi yang terukur, dan komunikasi yang jernih.
             </p>
             <div className="mt-9 flex flex-wrap items-center gap-5">
               <a
-                href="#kontak"
-                className="group inline-flex min-h-12 items-center gap-5 bg-[#0B182B] px-6 text-sm font-semibold text-white transition-colors hover:bg-[#18304E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4A039] focus-visible:ring-offset-2"
+                href={`https://wa.me/${PUBLIC_CONTACT.whatsapp.replace(/\D/g, '')}`}
+                target="_blank"
+                rel="noreferrer"
+                className="group inline-flex min-h-14 items-center gap-4 bg-[#9E1B1E] px-6 text-sm font-bold text-white shadow-[0_12px_30px_rgba(0,0,0,0.18)] transition-all hover:-translate-y-0.5 hover:bg-[#831619] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#36B3E5] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B182B]"
               >
-                Diskusikan kebutuhan Anda
-                <span aria-hidden="true" className="text-[#D4A039] transition-transform group-hover:translate-x-1">→</span>
+                <WhatsappLogo size={20} weight="fill" /> Hubungi kami
               </a>
-              <a href="#layanan" className="text-sm font-semibold text-[#0B182B] underline decoration-[#D4A039] decoration-2 underline-offset-4 hover:text-[#176B8A]">
-                Lihat layanan
+              <a href="#layanan" className="group inline-flex items-center gap-2 text-sm font-semibold text-white hover:text-[#36B3E5]">
+                Jelajahi layanan
               </a>
             </div>
           </div>
 
-          <figure className="group relative mx-auto w-full max-w-[460px] pb-8 md:justify-self-end">
-            <div aria-hidden="true" className="absolute -right-3 -top-3 h-[76%] w-[78%] rounded-[1.75rem] border border-[#D4A039]/55" />
-            <div className="relative aspect-[0.9] overflow-hidden rounded-[1.5rem] bg-[#0B182B] shadow-[0_24px_70px_rgba(11,24,43,0.18)]">
-              <img
-                src="/jamtara-law-library-illustration.jpg"
-                alt="Ilustrasi interior perpustakaan hukum modern"
-                className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.025] motion-reduce:transition-none"
-              />
-              <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-[#0B182B]/80 via-[#0B182B]/5 to-transparent" />
-              <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-4 p-5 sm:p-7">
-                <div>
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#E2B85A]">Kantor Hukum Jamtara</p>
-                  <p className="mt-2 font-serif-legal text-xl text-white sm:text-2xl">Ruang untuk berpikir jernih.</p>
-                </div>
-                <JamtaraCrest className="h-12 w-12 shrink-0" />
-              </div>
-            </div>
-            <figcaption className="relative mt-3 text-right text-[10px] text-[#6B7280]">
-              Ilustrasi perpustakaan hukum · Foto oleh NoPhysicist,{' '}
-              <a
-                href="https://commons.wikimedia.org/wiki/File:Interior_of_Kwa_Geok_Choo_Law_Library_%40_SMU.jpg"
-                target="_blank"
-                rel="noreferrer"
-                className="underline underline-offset-2 hover:text-[#176B8A]"
-              >
-                Wikimedia Commons (CC0)
+          <div className="relative z-10 mt-20 grid max-w-4xl grid-cols-1 border-t border-white/25 pt-6 text-white sm:grid-cols-3">
+            {['Pidana & litigasi', 'Korporasi & kontrak', 'Perdata & agraria'].map((item, index) => (
+              <a key={item} href="#layanan" className={`group flex items-center justify-between py-3 text-sm font-semibold text-white/90 transition-colors hover:text-[#36B3E5] sm:py-0 ${index > 0 ? 'sm:border-l sm:border-white/20 sm:pl-6' : ''}`}>
+                {item}
               </a>
-            </figcaption>
-          </figure>
+            ))}
+          </div>
         </div>
       </section>
 
-      <section id="layanan" className="scroll-mt-24 border-t border-[#0B182B]/10 bg-white py-20 sm:py-28">
-        <div className="mx-auto grid max-w-7xl gap-12 px-5 sm:px-8 lg:grid-cols-[0.75fr_1.25fr] lg:gap-20 lg:px-12">
+      <section id="layanan" className="scroll-mt-24 border-t border-[#0B182B]/10 bg-white py-24 sm:py-32">
+        <div className="mx-auto grid max-w-[1440px] gap-12 px-5 sm:px-8 lg:grid-cols-[0.75fr_1.25fr] lg:gap-20 lg:px-14">
           <div className="max-w-md">
-            <p className="mb-5 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#176B8A]">Ruang lingkup</p>
+            <p className="mb-5 text-[10px] font-bold uppercase tracking-[0.24em] text-[#9E1B1E]">01 / Ruang lingkup</p>
             <h2 className="font-serif-legal text-4xl font-medium leading-tight tracking-[-0.03em] text-[#0B182B] sm:text-5xl">
               Dukungan hukum untuk perkara dan kegiatan usaha.
             </h2>
@@ -199,9 +194,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterPortal }) => (
 
           <div className="border-t border-[#0B182B]/20">
             {practiceAreas.map((area) => (
-              <article key={area.number} className="grid gap-3 border-b border-[#0B182B]/15 py-7 sm:grid-cols-[72px_0.9fr_1.1fr] sm:gap-5 sm:py-8">
-                <span className="font-mono-code text-xs text-[#9E1B1E]">{area.number}</span>
-                <h3 className="font-serif-legal text-2xl font-semibold leading-snug text-[#0B182B]">{area.title}</h3>
+              <article key={area.number} className="group grid gap-5 border-b border-[#0B182B]/15 py-7 transition-colors hover:border-[#9E1B1E]/50 sm:grid-cols-[160px_0.9fr_1.1fr] sm:items-center sm:gap-6 sm:py-7">
+                <div className="aspect-[4/3] overflow-hidden bg-[#171614]">
+                  <img src={area.image} alt="" loading="lazy" className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105" />
+                </div>
+                <div>
+                  <span className="font-mono-code text-xs text-[#9E1B1E]">{area.number}</span>
+                  <h3 className="mt-2 font-serif-legal text-2xl font-semibold leading-snug text-[#0B182B] transition-colors group-hover:text-[#9E1B1E]">{area.title}</h3>
+                </div>
                 <p className="max-w-[42ch] text-sm leading-7 text-[#5B6470]">{area.description}</p>
               </article>
             ))}
@@ -209,39 +209,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterPortal }) => (
         </div>
       </section>
 
-      <section id="kegiatan" className="scroll-mt-24 border-t border-[#0B182B]/10 bg-[#F8F7F2] py-16 sm:py-20">
-        <div className="mx-auto grid max-w-7xl gap-8 px-5 sm:px-8 md:grid-cols-[0.75fr_1.25fr] md:gap-16 lg:px-12">
-          <div className="max-w-sm">
-            <p className="mb-4 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#176B8A]">Kegiatan Jamtara</p>
-            <h2 className="font-serif-legal text-3xl font-medium leading-tight tracking-[-0.03em] text-[#0B182B] sm:text-4xl">
-              Pengetahuan hukum juga perlu dibagikan.
-            </h2>
-          </div>
-          <article className="border-l-2 border-[#D4A039] pl-6 sm:pl-8">
-            <p className="font-mono-code text-[11px] text-[#176B8A]">10 JANUARI 2025 · BATANGHARI</p>
-            <h3 className="mt-3 font-serif-legal text-2xl font-semibold text-[#0B182B] sm:text-3xl">
-              Penyuluhan hukum di Desa Serasah
-            </h3>
-            <p className="mt-3 max-w-[58ch] text-sm leading-7 text-[#5B6470] sm:text-base">
-              Advokat Kantor Hukum Jamtara menjadi narasumber dalam kegiatan penyuluhan hukum bersama mahasiswa KKN Universitas Islam Batanghari.
-            </p>
-            <a
-              href="https://wartajambi.co.id/2025/01/10/mahasiswa-unisba-bekerja-sama-dengan-kantor-hukum-jamtara-melakukan-penyuluhan-hukum-di-serasah/"
-              target="_blank"
-              rel="noreferrer"
-              className="mt-5 inline-flex items-center gap-3 text-sm font-semibold text-[#0B182B] underline decoration-[#D4A039] underline-offset-4 transition-colors hover:text-[#176B8A]"
-            >
-              Baca liputan Warta Jambi <span aria-hidden="true">↗</span>
-            </a>
-          </article>
-        </div>
-      </section>
-      <section id="pendekatan" className="relative scroll-mt-24 overflow-hidden bg-[#0B182B] py-20 text-white sm:py-28">
+      <section id="pendekatan" className="relative scroll-mt-24 overflow-hidden bg-[#0B182B] py-24 text-white sm:py-32">
         <div aria-hidden="true" className="absolute -right-32 -top-40 h-[32rem] w-[32rem] rounded-full border border-[#36B3E5]/20" />
         <div aria-hidden="true" className="absolute -right-16 -top-24 h-[24rem] w-[24rem] rounded-full border border-[#D4A039]/15" />
-        <div className="relative mx-auto grid max-w-7xl gap-12 px-5 sm:px-8 lg:grid-cols-[0.8fr_1.2fr] lg:gap-20 lg:px-12">
+        <div className="relative mx-auto grid max-w-[1440px] gap-10 px-5 sm:px-8 lg:grid-cols-2 lg:items-center lg:gap-16 lg:px-14">
           <div>
-            <p className="mb-5 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#E2B85A]">Pendekatan kami</p>
+            <p className="mb-5 text-[10px] font-bold uppercase tracking-[0.24em] text-[#E2B85A]">03 / Pendekatan kami</p>
             <h2 className="max-w-lg font-serif-legal text-4xl font-medium leading-tight tracking-[-0.03em] text-white sm:text-5xl">
               Nasihat yang jernih. Penanganan yang cermat.
             </h2>
@@ -249,7 +222,16 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterPortal }) => (
               Kami mengutamakan pemahaman atas fakta, komunikasi yang jelas, dan tanggung jawab dalam menangani setiap perkara.
             </p>
           </div>
-          <div className="grid gap-8 border-t border-white/20 pt-7 sm:grid-cols-3 sm:gap-6">
+          <figure className="relative aspect-[16/9] overflow-hidden bg-[#111A28]">
+            <img
+              src={PAGE_IMAGES.approach}
+              alt="Pengacara dan klien menelaah dokumen bersama"
+              loading="lazy"
+              className="h-full w-full object-cover"
+            />
+            <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-[#0B182B]/50 via-transparent to-transparent" />
+          </figure>
+          <div className="grid gap-8 border-t border-white/20 pt-7 sm:grid-cols-3 sm:gap-6 lg:col-span-2">
             {principles.map((principle, index) => (
               <article key={principle.title} className="max-w-xs">
                 <span className="font-mono-code text-[11px] text-[#E2B85A]">0{index + 1}</span>
@@ -261,64 +243,74 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterPortal }) => (
         </div>
       </section>
 
-      <section id="kontak" className="scroll-mt-24 bg-[#F3F0E8] py-16 sm:py-20">
-        <div className="mx-auto grid max-w-7xl gap-8 px-5 sm:px-8 md:grid-cols-[0.9fr_1.1fr] md:items-start lg:px-12">
+    </main>
+
+    <footer id="kontak" className="relative scroll-mt-32 overflow-hidden bg-[#0B182B] text-white">
+      <section className="relative isolate py-16 sm:py-20">
+        <div aria-hidden="true" className="absolute inset-0 -z-10">
+          <img src="/jamtara-law-library-illustration.jpg" alt="" className="h-full w-full object-cover object-center opacity-60" />
+          <div className="absolute inset-0 bg-[linear-gradient(90deg,rgba(11,24,43,0.9)_0%,rgba(11,24,43,0.8)_52%,rgba(11,24,43,0.76)_100%),linear-gradient(0deg,rgba(11,24,43,0.28),rgba(11,24,43,0.28))]" />
+        </div>
+        <div className="relative mx-auto grid max-w-[1440px] gap-10 px-5 sm:px-8 md:grid-cols-[0.9fr_1.1fr] md:items-center lg:gap-16 lg:px-14">
           <div className="max-w-xl">
-            <p className="mb-4 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#176B8A]">Kontak</p>
-            <h2 className="font-serif-legal text-4xl font-medium leading-tight tracking-[-0.03em] text-[#0B182B] sm:text-5xl">
+            <p className="mb-5 flex items-center gap-3 text-[10px] font-bold uppercase tracking-[0.24em] text-[#36B3E5]">
+              <span aria-hidden="true" className="h-px w-9 bg-[#9E1B1E]" />
+              04 / Kontak
+            </p>
+            <h2 className="max-w-[14ch] font-serif-legal text-4xl font-medium leading-[1.04] tracking-[-0.03em] text-white sm:text-5xl lg:text-[3.4rem]">
               Mari bicarakan kebutuhan hukum Anda.
             </h2>
-            <p className="mt-4 text-sm leading-7 text-[#5B6470]">
-              Hubungi Kantor Hukum Jamtara melalui kanal komunikasi resmi.
+            <p className="mt-5 max-w-[42ch] text-sm leading-7 text-slate-300 sm:text-base">
+              Sampaikan kebutuhan Anda. Kami bantu menelaah pilihan dan langkah hukum selanjutnya.
             </p>
           </div>
-          <div className="divide-y divide-[#0B182B]/10 rounded-xl border border-[#0B182B]/10 bg-white px-5 sm:px-7">
+
+          <div className="grid w-full self-center gap-4 sm:grid-cols-2">
             {contactChannels.length > 0 ? (
-              contactChannels.map((channel) => (
-                <div key={channel.label} className="grid gap-1 py-4 sm:grid-cols-[150px_1fr] sm:gap-5">
-                  <span className="text-xs font-semibold uppercase tracking-[0.1em] text-[#6B7280]">
-                    {channel.label}
-                  </span>
-                  {channel.href ? (
-                    <a
-                      href={channel.href}
-                      className="break-words text-sm font-medium text-[#0B182B] underline decoration-[#D4A039] underline-offset-4 transition-colors hover:text-[#176B8A]"
-                    >
-                      {channel.value}
-                    </a>
-                  ) : (
-                    <span className="text-sm font-medium text-[#0B182B]">{channel.value}</span>
-                  )}
-                </div>
-              ))
+              contactChannels.map((channel) => {
+                const isWhatsapp = channel.label === 'WhatsApp';
+                const detail = isWhatsapp ? 'Konsultasi dan pertanyaan' : 'Kirim pesan atau dokumen';
+                const Icon = isWhatsapp ? WhatsappLogo : EnvelopeSimple;
+
+                return (
+                  <a
+                    key={channel.label}
+                    href={channel.href}
+                    target={isWhatsapp ? '_blank' : undefined}
+                    rel={isWhatsapp ? 'noreferrer' : undefined}
+                    className="group flex min-h-52 flex-col items-center justify-center border border-white/20 bg-[#0B182B]/65 p-6 text-center backdrop-blur-sm transition-all hover:-translate-y-1 hover:border-[#36B3E5]/70 hover:bg-[#0B182B]/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#36B3E5] sm:p-7"
+                  >
+                    <span className={`flex h-14 w-14 items-center justify-center rounded-full ${isWhatsapp ? 'bg-[#36B3E5]/15 text-[#36B3E5]' : 'bg-[#D4A039]/15 text-[#D4A039]'}`}>
+                      <Icon size={21} weight={isWhatsapp ? 'fill' : 'regular'} aria-hidden="true" />
+                    </span>
+                    <span className="mt-5 block text-[10px] font-bold uppercase tracking-[0.2em] text-[#36B3E5]">{channel.label}</span>
+                    <span className="mt-2 block break-words text-base font-semibold text-white sm:text-lg">{channel.value}</span>
+                    <span className="mt-3 block text-xs leading-5 text-slate-300">{detail}</span>
+                  </a>
+                );
+              })
             ) : (
-              <p className="py-6 text-sm leading-7 text-[#5B6470]">
+              <p className="border border-white/15 p-6 text-sm leading-7 text-slate-300">
                 Informasi kontak resmi akan tampil di bagian ini setelah ditambahkan.
               </p>
             )}
           </div>
         </div>
       </section>
-    </main>
 
-    <footer className="bg-[#071321] py-8 text-white">
-      <div className="mx-auto flex max-w-7xl flex-col gap-6 px-5 sm:px-8 md:flex-row md:items-center md:justify-between lg:px-12">
+      <div className="relative border-t border-white/10 bg-[#071321] py-3 sm:py-4">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-5 sm:px-8 lg:px-12">
         <div className="flex items-center gap-3">
-          <JamtaraCrest className="h-10 w-10" />
+          <JamtaraCrest className="h-9 w-9 shrink-0" />
           <div>
-            <div className="font-serif-legal text-sm font-semibold tracking-[0.08em]">KANTOR HUKUM JAMTARA</div>
-            <div className="mt-1 text-xs text-slate-400">Advokat &amp; Konsultan Hukum</div>
+            <div className="font-serif-legal text-xs font-semibold leading-none tracking-[0.08em] sm:text-sm">KANTOR HUKUM JAMTARA</div>
+            <div className="mt-1 text-[10px] leading-tight text-slate-400">Advokat &amp; Konsultan Hukum · Jambi</div>
           </div>
         </div>
-        <nav aria-label="Navigasi footer" className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-slate-300">
-          {navigation.map((item) => (
-            <a key={item.href} href={item.href} className="transition-colors hover:text-white">{item.label}</a>
-          ))}
-          <button type="button" onClick={onEnterPortal} className="font-semibold text-[#E2B85A] hover:text-white">
-            Portal internal
-          </button>
-        </nav>
+        <div className="md:justify-self-end">
+        </div>
         <p className="text-xs text-slate-500">© {new Date().getFullYear()} Kantor Hukum Jamtara</p>
+        </div>
       </div>
     </footer>
   </div>

@@ -68,7 +68,7 @@ export class JamtaraStore {
         'hendra.wijaya',
         'Dr. Hendra Wijaya, S.H., LL.M.',
         'KEPALA_PENGACARA',
-        'Kepala Pengacara (Managing Partner)',
+        'Kepala Pengacara',
         'NIA-01.0042.PERADI',
         'Direksi & Supervisi Firma',
         null,
@@ -374,7 +374,8 @@ export class JamtaraStore {
       `SELECT r.*, u.name AS owner_name, u.title AS owner_title, u.nia AS owner_nia, u.avatar_color AS owner_avatar_color,
         (SELECT COUNT(*) FROM legal_cases c WHERE c.room_id = r.id) AS case_count,
         (SELECT COUNT(*) FROM legal_drafts d WHERE d.room_id = r.id) AS draft_count,
-        (SELECT COUNT(*) FROM legal_drafts d WHERE d.room_id = r.id AND d.review_status = 'Menunggu Review') AS pending_review_count
+        (SELECT COUNT(*) FROM legal_drafts d WHERE d.room_id = r.id AND d.review_status = 'Menunggu Review') AS pending_review_count,
+        (SELECT COALESCE(SUM(w.hours), 0) FROM work_logs w WHERE w.room_id = r.id AND w.billable = 1) AS total_billable_hours
        FROM lawyer_rooms r
        JOIN users u ON u.id = r.owner_id
        ORDER BY r.room_number ASC`
@@ -396,6 +397,7 @@ export class JamtaraStore {
         caseCount: Number(room.case_count),
         draftCount: Number(room.draft_count),
         pendingReviewCount: Number(room.pending_review_count),
+        totalBillableHours: Number(room.total_billable_hours),
         isUnlocked,
         requiresPassword: !isHead,
         canBypassWithoutPassword: isHead,
@@ -657,6 +659,21 @@ export class JamtaraStore {
       ]
     );
 
+    if (reviewStatus === 'Menunggu Review') {
+      const [recipients] = await this.pool.query(
+        `SELECT u.id FROM users u WHERE u.role = 'KEPALA_PENGACARA'`
+      );
+      const message = `${sessionInfo.user.name} mengirim “${title}” untuk ditinjau.`;
+      for (const recipient of recipients) {
+        await this.pool.query(
+          `INSERT IGNORE INTO office_notifications
+            (id, recipient_user_id, type, title, message, entity_id, room_id)
+           VALUES (?, ?, 'DRAFT_SUBMITTED', 'Berkas baru menunggu review', ?, ?, ?)`,
+          [`notification-${crypto.randomUUID()}`, recipient.id, message, id, roomId]
+        );
+      }
+    }
+
     return {
       id,
       roomId,
@@ -697,6 +714,49 @@ export class JamtaraStore {
       authorName: d.author_name,
       updatedAt: d.updated_at,
     };
+  }
+
+  async listNotifications(userId) {
+    const [rows] = await this.pool.query(
+      `SELECT n.id, n.type, n.title, n.message, n.entity_id, n.room_id, n.is_read, n.created_at,
+        r.room_number, r.name AS room_name
+       FROM office_notifications n
+       JOIN lawyer_rooms r ON r.id = n.room_id
+       WHERE n.recipient_user_id = ?
+       ORDER BY n.created_at DESC
+       LIMIT 50`,
+      [userId]
+    );
+    return rows.map((row) => ({
+      id: row.id,
+      type: row.type,
+      title: row.title,
+      message: row.message,
+      entityId: row.entity_id,
+      roomId: row.room_id,
+      roomNumber: row.room_number,
+      roomName: row.room_name,
+      isRead: Boolean(row.is_read),
+      createdAt: row.created_at,
+    }));
+  }
+
+  async markNotificationRead(userId, notificationId) {
+    const [result] = await this.pool.query(
+      `UPDATE office_notifications SET is_read = 1, read_at = COALESCE(read_at, NOW())
+       WHERE id = ? AND recipient_user_id = ?`,
+      [notificationId, userId]
+    );
+    return result.affectedRows > 0;
+  }
+
+  async markAllNotificationsRead(userId) {
+    const [result] = await this.pool.query(
+      `UPDATE office_notifications SET is_read = 1, read_at = COALESCE(read_at, NOW())
+       WHERE recipient_user_id = ? AND is_read = 0`,
+      [userId]
+    );
+    return result.affectedRows;
   }
 
   async addWorkLog(sessionInfo, roomId, payload) {

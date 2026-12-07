@@ -1,28 +1,140 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Lock,
   Unlock,
   ShieldCheck,
   KeyRound,
 } from 'lucide-react';
+import {
+  Briefcase as BriefcaseIcon,
+  Clock,
+  FileText,
+  MagnifyingGlass,
+  UsersThree,
+} from '@phosphor-icons/react';
 import type { LawyerRoomSummary, UserProfile } from '../types/office';
+import type { HeadOverview } from '../types/office';
+import type { ActiveTab } from './TopNavbar';
+import { HeadLawyerShell } from './HeadLawyerShell';
 
 interface OfficeDirectoryProps {
   user: UserProfile;
   rooms: LawyerRoomSummary[];
   onClickRoom: (room: LawyerRoomSummary) => void;
+  overview?: HeadOverview | null;
+  onSelectTab?: (tab: ActiveTab) => void;
+  onLogout?: () => void;
+  onOpenRoom?: (roomId: string) => void;
 }
 
 export const OfficeDirectory: React.FC<OfficeDirectoryProps> = ({
   user,
   rooms,
   onClickRoom,
+  overview = null,
+  onSelectTab,
+  onLogout,
+  onOpenRoom,
 }) => {
   const isHead = user.role === 'KEPALA_PENGACARA';
+  const [roomQuery, setRoomQuery] = useState('');
+  const [roomFilter, setRoomFilter] = useState<'all' | 'review'>('all');
   const pendingReviewTotal = rooms.reduce(
     (total, room) => total + room.pendingReviewCount,
     0
   );
+
+  const filteredHeadRooms = useMemo(() => {
+    const query = roomQuery.trim().toLocaleLowerCase('id-ID');
+    return rooms.filter((room) => {
+      const matchesFilter = roomFilter === 'all' || room.pendingReviewCount > 0;
+      const searchable = `${room.roomNumber} ${room.name} ${room.division} ${room.ownerName} ${room.ownerTitle}`.toLocaleLowerCase('id-ID');
+      return matchesFilter && (!query || searchable.includes(query));
+    });
+  }, [rooms, roomFilter, roomQuery]);
+
+  if (isHead && onSelectTab && onLogout) {
+    return (
+      <HeadLawyerShell user={user} overview={overview} activeTab="directory" onSelectTab={onSelectTab} onLogout={onLogout} onOpenRoom={onOpenRoom}>
+        <div className="space-y-4 text-white">
+          <header className="flex items-center justify-between gap-4 border-b border-white/[0.1] pb-3">
+            <div>
+              <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.2em] text-[#E5BD69]">Ruang kerja <span className="px-1 text-white/30">/</span> Tim hukum</p>
+            </div>
+            <div className="flex shrink-0 items-center gap-2.5 rounded-lg border border-white/[0.1] bg-[#0C1C30] px-3 py-2">
+              <UsersThree size={17} weight="duotone" className="text-[#E5BD69]" />
+              <span className="text-sm font-bold leading-none text-white">{rooms.length}</span>
+              <span className="text-[10px] text-white/45">ruang tersedia</span>
+            </div>
+          </header>
+
+          <section className="overflow-hidden rounded-xl border border-white/[0.09] bg-[#0C1C30]">
+            <div className="flex flex-col gap-4 border-b border-white/[0.08] p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+              <div>
+                <h2 className="text-sm font-semibold text-white">Daftar ruang kerja</h2>
+              </div>
+              <label className="relative block w-full sm:max-w-xs">
+                <span className="sr-only">Cari ruang atau advokat</span>
+                <MagnifyingGlass size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-white/40" />
+                <input type="search" value={roomQuery} onChange={(event) => setRoomQuery(event.target.value)} placeholder="Cari ruang atau advokat" className="h-10 w-full rounded-lg border border-white/[0.12] bg-[#071426]/70 pl-9 pr-3 text-xs text-white outline-none placeholder:text-white/35 focus:border-[#36B3E5] focus:ring-2 focus:ring-[#36B3E5]/20" />
+              </label>
+            </div>
+
+            <div className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
+              <div className="flex items-center gap-1.5">
+                <button type="button" onClick={() => setRoomFilter('all')} aria-pressed={roomFilter === 'all'} className={`rounded-md px-3 py-1.5 text-[11px] font-semibold transition ${roomFilter === 'all' ? 'bg-white/[0.1] text-white' : 'text-white/45 hover:text-white/75'}`}>Semua ruang</button>
+                <button type="button" onClick={() => setRoomFilter('review')} aria-pressed={roomFilter === 'review'} className={`rounded-md px-3 py-1.5 text-[11px] font-semibold transition ${roomFilter === 'review' ? 'bg-[#9E1B1E]/25 text-[#F09A9C]' : 'text-white/45 hover:text-white/75'}`}>Perlu review</button>
+              </div>
+              <span className="text-[10px] tabular-nums text-white/40">{filteredHeadRooms.length} / {rooms.length}</span>
+            </div>
+
+            {filteredHeadRooms.length === 0 ? (
+              <div className="px-5 py-12 text-center">
+                <p className="text-sm font-semibold text-white">{rooms.length === 0 ? 'Belum ada ruang advokat' : 'Ruang tidak ditemukan'}</p>
+                <p className="mt-1 text-xs text-white/45">{rooms.length === 0 ? 'Ruang yang tersedia akan tampil di sini.' : 'Ubah kata pencarian atau filter untuk melihat ruang lainnya.'}</p>
+              </div>
+            ) : (
+              <div
+                role="region"
+                aria-label="Daftar ruang advokat"
+                tabIndex={0}
+                className="max-h-[min(62vh,560px)] overflow-y-auto overscroll-contain focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#36B3E5]"
+              >
+              <ul className="divide-y divide-white/[0.07]">
+                {filteredHeadRooms.map((room) => (
+                  <li key={room.id} className="px-4 py-4 transition-colors hover:bg-white/[0.025] sm:px-5 sm:py-5">
+                    <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                      <div className="flex min-w-0 items-start gap-3.5">
+                        <span className="inline-flex h-10 min-w-10 shrink-0 items-center justify-center rounded-md bg-[#D4A039]/[0.14] px-2 font-mono-code text-[10px] font-semibold text-[#E5BD69]">{room.roomNumber}</span>
+                        <div className="min-w-0">
+                          <h3 className="truncate text-sm font-semibold text-white sm:text-base">{room.name}</h3>
+                          <p className="mt-1 truncate text-xs text-white/50">{room.division} <span className="px-1 text-white/25">·</span> {room.ownerName}{room.ownerTitle ? `, ${room.ownerTitle}` : ''}</p>
+                          {room.description && <p className="mt-2 line-clamp-1 text-[11px] text-white/35">{room.description}</p>}
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-3 pl-[54px] lg:justify-end lg:pl-0">
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] text-white/55">
+                          <span className="inline-flex items-center gap-1.5"><BriefcaseIcon size={14} className="text-[#53B8E7]" /><b className="font-semibold text-white/85">{room.caseCount}</b> perkara</span>
+                          <span className="inline-flex items-center gap-1.5"><FileText size={14} className="text-[#E5BD69]" /><b className="font-semibold text-white/85">{room.draftCount}</b> berkas</span>
+                          <span className="inline-flex items-center gap-1.5"><Clock size={14} className="text-white/40" /><b className="font-semibold text-white/85">{room.totalBillableHours}</b> jam</span>
+                          {room.pendingReviewCount > 0 && <span className="rounded bg-[#9E1B1E]/25 px-2 py-1 font-semibold text-[#F09A9C]">{room.pendingReviewCount} review</span>}
+                        </div>
+                        <button type="button" onClick={() => onClickRoom(room)} className="inline-flex min-h-9 items-center justify-center gap-2 rounded-md bg-[#D4A039] px-3.5 text-xs font-semibold text-[#101A29] transition hover:bg-[#E5BD69] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#36B3E5] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0C1C30]">
+                          Masuk ruang
+                        </button>
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              </div>
+            )}
+          </section>
+        </div>
+      </HeadLawyerShell>
+    );
+  }
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-10">
