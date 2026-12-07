@@ -2,12 +2,13 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { api, getStoredToken, setStoredToken } from './services/api';
 import { LandingPage } from './components/LandingPage';
 import { LoginPortal } from './components/LoginPortal';
-import { TopNavbar, type ActiveTab } from './components/TopNavbar';
+import { type ActiveTab } from './components/TopNavbar';
 import { OfficeDirectory } from './components/OfficeDirectory';
 import { RoomPasswordModal } from './components/RoomPasswordModal';
 import { LawyerWorkspace } from './components/LawyerWorkspace';
 import { HeadLawyerPanel } from './components/HeadLawyerPanel';
 import { MeetingRoom } from './components/MeetingRoom';
+import { LawyerShell } from './components/LawyerShell';
 import type {
   HeadOverview,
   LawyerRoomSummary,
@@ -79,10 +80,20 @@ export const App: React.FC = () => {
       .me()
       .then(async (res) => {
         setUser(res.user);
-        setActiveTab(
-          res.user.role === 'KEPALA_PENGACARA' ? 'head-panel' : 'directory'
-        );
         await loadOfficeData(res.user);
+        if (res.user.role === 'KEPALA_PENGACARA') {
+          setActiveTab('head-panel');
+        } else if (res.user.roomId) {
+          try {
+            const roomResult = await api.enterRoom(res.user.roomId);
+            setActiveWorkspace(roomResult.workspace);
+            setActiveTab('workspace');
+          } catch {
+            setActiveTab('directory');
+          }
+        } else {
+          setActiveTab('directory');
+        }
       })
       .catch(() => {
         setStoredToken(null);
@@ -97,9 +108,21 @@ export const App: React.FC = () => {
   ) => {
     setStoredToken(token, remember);
     setUser(loggedUser);
-    setActiveTab(loggedUser.role === 'KEPALA_PENGACARA' ? 'head-panel' : 'directory');
     setActiveWorkspace(null);
     await loadOfficeData(loggedUser);
+    if (loggedUser.role === 'KEPALA_PENGACARA') {
+      setActiveTab('head-panel');
+    } else if (loggedUser.roomId) {
+      try {
+        const roomResult = await api.enterRoom(loggedUser.roomId);
+        setActiveWorkspace(roomResult.workspace);
+        setActiveTab('workspace');
+      } catch {
+        setActiveTab('directory');
+      }
+    } else {
+      setActiveTab('directory');
+    }
   };
 
   const handleLogout = async () => {
@@ -188,25 +211,8 @@ export const App: React.FC = () => {
     );
   }
 
-  const showHeadDashboard = user.role === 'KEPALA_PENGACARA' && (activeTab === 'head-panel' || activeTab === 'directory' || activeTab === 'meeting');
-
   return (
     <div className="min-h-screen flex flex-col bg-[#F8FAFC]">
-      {!showHeadDashboard && (
-        <TopNavbar
-          user={user}
-          activeTab={activeTab}
-          activeWorkspaceName={activeWorkspace?.room.roomNumber}
-          onSelectTab={(tab) => {
-            setActiveTab(tab);
-            if (tab === 'directory' || tab === 'head-panel') {
-              loadOfficeData(user);
-            }
-          }}
-          onLogout={handleLogout}
-        />
-      )}
-
       <main className="flex-1">
         {activeTab === 'directory' && (
           <>
@@ -240,7 +246,6 @@ export const App: React.FC = () => {
                 user={user}
                 rooms={rooms}
                 onClickRoom={handleClickRoom}
-                overview={headOverview}
                 onSelectTab={(tab) => {
                   setActiveTab(tab);
                   if (tab === 'directory' || tab === 'head-panel') loadOfficeData(user);
@@ -253,15 +258,38 @@ export const App: React.FC = () => {
         )}
 
         {activeTab === 'workspace' && activeWorkspace && (
-          <LawyerWorkspace
-            user={user}
-            workspace={activeWorkspace}
-            onBack={() => {
-              setActiveTab(user.role === 'KEPALA_PENGACARA' ? 'head-panel' : 'directory');
-              loadOfficeData(user);
-            }}
-            onRefresh={refreshActiveWorkspace}
-          />
+          user.role === 'KEPALA_PENGACARA' ? (
+            <LawyerWorkspace
+              user={user}
+              workspace={activeWorkspace}
+              onBack={() => {
+                setActiveTab('head-panel');
+                void loadOfficeData(user);
+              }}
+              onRefresh={refreshActiveWorkspace}
+              onOpenMeeting={() => setActiveTab('meeting')}
+            />
+          ) : (
+            <LawyerShell
+              user={user}
+              activeTab="workspace"
+              onSelectTab={(tab) => {
+                if (tab === 'meeting') setActiveTab('meeting');
+                else if (tab === 'workspace' && user.roomId) void enterRoomDirect(user.roomId);
+              }}
+              onLogout={handleLogout}
+            >
+              <LawyerWorkspace
+                user={user}
+                workspace={activeWorkspace}
+                onBack={() => {
+                  if (user.roomId) void enterRoomDirect(user.roomId);
+                }}
+                onRefresh={refreshActiveWorkspace}
+                onOpenMeeting={() => setActiveTab('meeting')}
+              />
+            </LawyerShell>
+          )
         )}
 
         {activeTab === 'head-panel' && user.role === 'KEPALA_PENGACARA' && (
@@ -281,22 +309,42 @@ export const App: React.FC = () => {
         )}
 
         {activeTab === 'meeting' && (
-          <MeetingRoom
-            user={user}
-            initialMeeting={null}
-            overview={headOverview}
-            onSelectTab={(tab) => {
-              setActiveTab(tab);
-              if (tab === 'directory' || tab === 'head-panel') loadOfficeData(user);
-            }}
-            onLogout={handleLogout}
-            onExitToOffice={() => {
-              setActiveTab(user.role === 'KEPALA_PENGACARA' ? 'head-panel' : 'directory');
-              loadOfficeData(user);
-            }}
-            onCreateMeeting={handleCreateMeeting}
-            onEndMeeting={(meetingId) => api.deleteMeeting(meetingId)}
-          />
+          user.role === 'KEPALA_PENGACARA' ? (
+            <MeetingRoom
+              user={user}
+              initialMeeting={null}
+              onSelectTab={(tab) => {
+                setActiveTab(tab);
+                if (tab === 'directory' || tab === 'head-panel') loadOfficeData(user);
+              }}
+              onLogout={handleLogout}
+              onExitToOffice={() => setActiveTab('head-panel')}
+              onCreateMeeting={handleCreateMeeting}
+              onEndMeeting={(meetingId) => api.deleteMeeting(meetingId)}
+            />
+          ) : (
+            <LawyerShell
+              user={user}
+              activeTab="meeting"
+              onSelectTab={(tab) => {
+                if (tab === 'meeting') setActiveTab('meeting');
+                else if (tab === 'workspace' && user.roomId) void enterRoomDirect(user.roomId);
+              }}
+              onLogout={handleLogout}
+            >
+              <MeetingRoom
+                user={user}
+                initialMeeting={null}
+                onSelectTab={(tab) => setActiveTab(tab)}
+                onLogout={handleLogout}
+                onExitToOffice={() => {
+                  if (user.roomId) void enterRoomDirect(user.roomId);
+                }}
+                onCreateMeeting={handleCreateMeeting}
+                onEndMeeting={(meetingId) => api.deleteMeeting(meetingId)}
+              />
+            </LawyerShell>
+          )
         )}
       </main>
 

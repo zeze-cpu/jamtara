@@ -370,6 +370,8 @@ export class JamtaraStore {
     const { session, user } = sessionInfo;
     const isHead = user.role === 'KEPALA_PENGACARA';
 
+    const roomFilter = isHead ? '' : 'WHERE r.owner_id = ?';
+    const roomParams = isHead ? [] : [user.id];
     const [rooms] = await this.queryWithTimeout(
       `SELECT r.*, u.name AS owner_name, u.title AS owner_title, u.nia AS owner_nia, u.avatar_color AS owner_avatar_color,
         (SELECT COUNT(*) FROM legal_cases c WHERE c.room_id = r.id) AS case_count,
@@ -378,7 +380,9 @@ export class JamtaraStore {
         (SELECT COALESCE(SUM(w.hours), 0) FROM work_logs w WHERE w.room_id = r.id AND w.billable = 1) AS total_billable_hours
        FROM lawyer_rooms r
        JOIN users u ON u.id = r.owner_id
-       ORDER BY r.room_number ASC`
+       ${roomFilter}
+       ORDER BY r.room_number ASC`,
+      roomParams
     );
 
     return rooms.map((room) => {
@@ -425,6 +429,24 @@ export class JamtaraStore {
       };
     }
 
+    if (room.owner_id !== user.id) {
+      return {
+        ok: false,
+        status: 403,
+        error: 'Akses ditolak. Akun pengacara hanya dapat membuka ruang kerja miliknya sendiri.',
+      };
+    }
+
+    if (user.room_id === room.id) {
+      session.unlockedRooms.add(room.id);
+      await this.saveUnlockedRooms(session);
+      return {
+        ok: true,
+        accessMode: 'PASSWORD_VERIFIED',
+        message: `Ruang kerja pribadi terbuka. Selamat bekerja di ${room.name}.`,
+      };
+    }
+
     if (!password || !verifySecret(String(password), room.room_password_hash)) {
       return {
         ok: false,
@@ -445,7 +467,7 @@ export class JamtaraStore {
   hasRoomAccess(sessionInfo, roomId) {
     const { session, user } = sessionInfo;
     if (user.role === 'KEPALA_PENGACARA') return true;
-    return session.unlockedRooms.has(roomId);
+    return user.room_id === roomId && session.unlockedRooms.has(roomId);
   }
 
   async getRoomWorkspace(sessionInfo, roomId) {

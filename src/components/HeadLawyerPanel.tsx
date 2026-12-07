@@ -1,7 +1,5 @@
 import React from 'react';
 import {
-  ArrowRight,
-  ArrowUpRight,
   Briefcase,
   ChartBar,
   Clock,
@@ -57,7 +55,6 @@ export const HeadLawyerPanel: React.FC<HeadLawyerPanelProps> = ({
   return (
     <HeadLawyerShell
       user={user}
-      overview={overview}
       activeTab="head-panel"
       onSelectTab={onSelectTab}
       onLogout={onLogout}
@@ -90,12 +87,10 @@ export const HeadLawyerPanel: React.FC<HeadLawyerPanelProps> = ({
           <button type="button" onClick={() => onSelectTab('meeting')} className="group flex min-h-[104px] items-center gap-4 rounded-xl border border-[#D4A039]/50 bg-[#0C1C30] p-4 text-left transition duration-200 hover:-translate-y-0.5 hover:border-[#E5BD69] hover:bg-[#10233A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#36B3E5]">
             <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-[#D4A039]/15 text-[#E5BD69]"><VideoCamera size={28} weight="duotone" /></span>
             <span className="min-w-0 flex-1"><span className="block font-semibold text-white">Meeting Room</span></span>
-            <ArrowUpRight size={18} className="shrink-0 text-[#E5BD69] transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
           </button>
           <a href="#pending-review" className="group flex min-h-[104px] items-center gap-4 rounded-xl border border-[#9E1B1E]/60 bg-[#0C1C30] p-4 text-left transition duration-200 hover:-translate-y-0.5 hover:border-[#C64A4D] hover:bg-[#10233A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#36B3E5]">
             <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-[#9E1B1E]/20 text-[#E4797B]"><FileText size={27} weight="duotone" /></span>
             <span className="min-w-0 flex-1"><span className="block font-semibold text-white">Antrean Review</span></span>
-            <ArrowUpRight size={18} className="shrink-0 text-[#E4797B] transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
           </a>
         </section>
 
@@ -167,7 +162,7 @@ export const HeadLawyerPanel: React.FC<HeadLawyerPanelProps> = ({
                     <div className="mt-4 flex items-center justify-between gap-3 border-t border-white/[0.07] pt-3">
                       <time dateTime={draft.updatedAt} className="text-[10px] text-white/35">{updatedAt ? `Diperbarui ${updatedAt}` : 'Perlu ditinjau'}</time>
                       <button type="button" onClick={() => onEnterRoomDirectly(draft.roomId)} className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#E5BD69] transition hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#36B3E5]">
-                        Tinjau <ArrowRight size={13} />
+                        Tinjau
                       </button>
                     </div>
                   </li>

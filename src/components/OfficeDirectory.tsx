@@ -13,7 +13,6 @@ import {
   UsersThree,
 } from '@phosphor-icons/react';
 import type { LawyerRoomSummary, UserProfile } from '../types/office';
-import type { HeadOverview } from '../types/office';
 import type { ActiveTab } from './TopNavbar';
 import { HeadLawyerShell } from './HeadLawyerShell';
 
@@ -21,7 +20,6 @@ interface OfficeDirectoryProps {
   user: UserProfile;
   rooms: LawyerRoomSummary[];
   onClickRoom: (room: LawyerRoomSummary) => void;
-  overview?: HeadOverview | null;
   onSelectTab?: (tab: ActiveTab) => void;
   onLogout?: () => void;
   onOpenRoom?: (roomId: string) => void;
@@ -31,7 +29,6 @@ export const OfficeDirectory: React.FC<OfficeDirectoryProps> = ({
   user,
   rooms,
   onClickRoom,
-  overview = null,
   onSelectTab,
   onLogout,
   onOpenRoom,
@@ -55,13 +52,14 @@ export const OfficeDirectory: React.FC<OfficeDirectoryProps> = ({
 
   if (isHead && onSelectTab && onLogout) {
     return (
-      <HeadLawyerShell user={user} overview={overview} activeTab="directory" onSelectTab={onSelectTab} onLogout={onLogout} onOpenRoom={onOpenRoom}>
+      <HeadLawyerShell user={user} activeTab="directory" onSelectTab={onSelectTab} onLogout={onLogout} onOpenRoom={onOpenRoom}>
         <div className="space-y-4 text-white">
-          <header className="flex items-center justify-between gap-4 border-b border-white/[0.1] pb-3">
+          <header className="flex flex-col gap-3 border-b border-white/[0.1] pb-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
             <div>
               <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.2em] text-[#E5BD69]">Ruang kerja <span className="px-1 text-white/30">/</span> Tim hukum</p>
+              <h1 className="font-serif-legal text-2xl font-semibold tracking-[-0.02em] text-white sm:text-3xl">Ruang Advokat</h1>
             </div>
-            <div className="flex shrink-0 items-center gap-2.5 rounded-lg border border-white/[0.1] bg-[#0C1C30] px-3 py-2">
+            <div className="flex w-full shrink-0 items-center gap-2.5 rounded-lg border border-white/[0.1] bg-[#0C1C30] px-3 py-2 sm:w-auto">
               <UsersThree size={17} weight="duotone" className="text-[#E5BD69]" />
               <span className="text-sm font-bold leading-none text-white">{rooms.length}</span>
               <span className="text-[10px] text-white/45">ruang tersedia</span>
@@ -70,8 +68,14 @@ export const OfficeDirectory: React.FC<OfficeDirectoryProps> = ({
 
           <section className="overflow-hidden rounded-xl border border-white/[0.09] bg-[#0C1C30]">
             <div className="flex flex-col gap-4 border-b border-white/[0.08] p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-              <div>
-                <h2 className="text-sm font-semibold text-white">Daftar ruang kerja</h2>
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#D4A039]/[0.13] text-[#E5BD69]">
+                  <UsersThree size={17} weight="duotone" />
+                </span>
+                <div>
+                  <h2 className="text-sm font-semibold text-white">Daftar ruang kerja</h2>
+                  <p className="mt-0.5 text-[10px] text-white/40">Pantau perkara dan berkas seluruh tim</p>
+                </div>
               </div>
               <label className="relative block w-full sm:max-w-xs">
                 <span className="sr-only">Cari ruang atau advokat</span>
@@ -80,16 +84,16 @@ export const OfficeDirectory: React.FC<OfficeDirectoryProps> = ({
               </label>
             </div>
 
-            <div className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
-              <div className="flex items-center gap-1.5">
-                <button type="button" onClick={() => setRoomFilter('all')} aria-pressed={roomFilter === 'all'} className={`rounded-md px-3 py-1.5 text-[11px] font-semibold transition ${roomFilter === 'all' ? 'bg-white/[0.1] text-white' : 'text-white/45 hover:text-white/75'}`}>Semua ruang</button>
-                <button type="button" onClick={() => setRoomFilter('review')} aria-pressed={roomFilter === 'review'} className={`rounded-md px-3 py-1.5 text-[11px] font-semibold transition ${roomFilter === 'review' ? 'bg-[#9E1B1E]/25 text-[#F09A9C]' : 'text-white/45 hover:text-white/75'}`}>Perlu review</button>
+            <div className="flex items-center justify-between gap-2 px-4 py-3 sm:gap-3 sm:px-5">
+              <div className="flex min-w-0 items-center rounded-lg border border-white/[0.08] bg-[#071426]/55 p-1">
+                <button type="button" onClick={() => setRoomFilter('all')} aria-pressed={roomFilter === 'all'} className={`min-h-8 rounded-md px-3 text-[11px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#36B3E5] ${roomFilter === 'all' ? 'bg-white/[0.1] text-white shadow-sm' : 'text-white/45 hover:text-white/75'}`}>Semua ruang</button>
+                <button type="button" onClick={() => setRoomFilter('review')} aria-pressed={roomFilter === 'review'} className={`min-h-8 rounded-md px-3 text-[11px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#36B3E5] ${roomFilter === 'review' ? 'bg-[#9E1B1E]/25 text-[#F09A9C]' : 'text-white/45 hover:text-white/75'}`}>Perlu review</button>
               </div>
               <span className="text-[10px] tabular-nums text-white/40">{filteredHeadRooms.length} / {rooms.length}</span>
             </div>
 
             {filteredHeadRooms.length === 0 ? (
-              <div className="px-5 py-12 text-center">
+              <div className="px-5 py-8 text-center sm:py-12">
                 <p className="text-sm font-semibold text-white">{rooms.length === 0 ? 'Belum ada ruang advokat' : 'Ruang tidak ditemukan'}</p>
                 <p className="mt-1 text-xs text-white/45">{rooms.length === 0 ? 'Ruang yang tersedia akan tampil di sini.' : 'Ubah kata pencarian atau filter untuk melihat ruang lainnya.'}</p>
               </div>
@@ -107,9 +111,9 @@ export const OfficeDirectory: React.FC<OfficeDirectoryProps> = ({
                       <div className="flex min-w-0 items-start gap-3.5">
                         <span className="inline-flex h-10 min-w-10 shrink-0 items-center justify-center rounded-md bg-[#D4A039]/[0.14] px-2 font-mono-code text-[10px] font-semibold text-[#E5BD69]">{room.roomNumber}</span>
                         <div className="min-w-0">
-                          <h3 className="truncate text-sm font-semibold text-white sm:text-base">{room.name}</h3>
-                          <p className="mt-1 truncate text-xs text-white/50">{room.division} <span className="px-1 text-white/25">·</span> {room.ownerName}{room.ownerTitle ? `, ${room.ownerTitle}` : ''}</p>
-                          {room.description && <p className="mt-2 line-clamp-1 text-[11px] text-white/35">{room.description}</p>}
+                          <h3 className="text-sm font-semibold text-white sm:truncate sm:text-base">{room.name}</h3>
+                          <p className="mt-1 text-xs text-white/50">{room.division} <span className="px-1 text-white/25">·</span> {room.ownerName}{room.ownerTitle ? `, ${room.ownerTitle}` : ''}</p>
+                          {room.description && <p className="mt-2 line-clamp-2 text-[11px] text-white/35 sm:line-clamp-1">{room.description}</p>}
                         </div>
                       </div>
 

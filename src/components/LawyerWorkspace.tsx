@@ -9,6 +9,9 @@ import {
   CheckCircle2,
   AlertTriangle,
   Send,
+  Video,
+  CalendarDays,
+  Scale,
 } from 'lucide-react';
 import { api } from '../services/api';
 import {
@@ -24,6 +27,7 @@ interface LawyerWorkspaceProps {
   workspace: RoomWorkspace;
   onBack: () => void;
   onRefresh: () => Promise<void>;
+  onOpenMeeting?: () => void;
 }
 
 type WorkTab = 'cases' | 'drafts' | 'logs';
@@ -33,6 +37,7 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
   workspace,
   onBack,
   onRefresh,
+  onOpenMeeting,
 }) => {
   const isHead = user.role === 'KEPALA_PENGACARA';
   const canChangePass = isHead || user.id === workspace.room.ownerId;
@@ -214,67 +219,136 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-7 space-y-6">
-      {/* Top Access Mode Banner */}
-      <div
-        className={`rounded-2xl p-4 sm:p-5 border flex flex-col md:flex-row md:items-center justify-between gap-4 ${
-          workspace.accessMode === 'BYPASS_KEPALA_PENGACARA'
-            ? 'bg-[#0F1F38] text-white border-[#B48A3E]'
-            : 'bg-emerald-950 text-white border-emerald-500/40'
-        }`}
-      >
-        <div className="flex items-start gap-3.5">
-          <div
-            className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-              workspace.accessMode === 'BYPASS_KEPALA_PENGACARA'
-                ? 'bg-[#B48A3E] text-[#0F1F38]'
-                : 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30'
-            }`}
-          >
-            {workspace.accessMode === 'BYPASS_KEPALA_PENGACARA' ? (
-              <ShieldCheck className="w-5 h-5" />
-            ) : (
-              <KeyRound className="w-5 h-5" />
-            )}
-          </div>
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-mono-code text-xs px-2 py-0.5 rounded bg-white/15 text-[#E6C98A]">
-                {workspace.room.roomNumber}
-              </span>
-              <h1 className="font-serif-legal text-xl sm:text-2xl font-semibold">
-                {workspace.room.name}
-              </h1>
-            </div>
-            <p className="text-xs text-slate-300 mt-1">
-              Penanggung Jawab: <strong className="text-white">{workspace.room.ownerName}</strong> ({workspace.room.ownerNia}) •{' '}
-              {workspace.accessMode === 'BYPASS_KEPALA_PENGACARA'
-                ? 'Masuk melalui Otoritas Kepala Pengacara (Tanpa Sandi Ruangan)'
-                : 'Akses Terverifikasi Sandi Ruang Kerja'}
+    <div className="mx-auto max-w-7xl space-y-6 px-4 py-7 sm:px-6">
+      <section className="relative overflow-hidden rounded-2xl border border-[#D4A039]/30 bg-[#0A1A2E] text-white">
+        <img src="/jamtara-law-library-illustration.jpg" alt="" aria-hidden="true" className="absolute inset-0 h-full w-full object-cover object-center" />
+        <div className="absolute inset-0 bg-[linear-gradient(90deg,rgba(7,20,38,0.98)_0%,rgba(7,20,38,0.92)_38%,rgba(7,20,38,0.58)_68%,rgba(7,20,38,0.18)_100%),linear-gradient(0deg,rgba(7,20,38,0.28),transparent)]" />
+        <div className="relative flex min-h-[210px] flex-col justify-between gap-5 px-5 py-6 sm:min-h-[230px] sm:px-7 lg:flex-row lg:items-center lg:px-9">
+          <div className="max-w-[650px]">
+            <p className="mb-3 inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-[#E5BD69]">
+              <span className="h-px w-7 bg-[#9E1B1E]" />
+              Ruang kerja pribadi
+            </p>
+            <h1 className="font-serif-legal text-3xl font-semibold leading-[1.08] tracking-[-0.02em] sm:text-4xl">
+              Selamat datang,<br />
+              <span className="text-[#E5BD69]">{workspace.room.ownerName}</span>
+            </h1>
+            <p className="mt-3 max-w-xl text-xs leading-6 text-slate-300 sm:text-sm">
+              Kelola perkara, dokumen, jadwal sidang, dan kolaborasi tim dalam satu ruang kerja.
             </p>
           </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {canChangePass && (
+          <div className="flex flex-wrap items-center gap-2 lg:justify-end">
+            {canChangePass && (
+              <button
+                type="button"
+                onClick={() => setShowPassBox((v) => !v)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.08] px-3 py-2 text-xs font-medium text-white transition hover:bg-white/[0.14]"
+              >
+                <KeyRound className="h-3.5 w-3.5" />
+                Ubah Sandi
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => setShowPassBox((v) => !v)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-medium transition cursor-pointer"
+              onClick={onBack}
+              className="rounded-lg bg-[#D4A039] px-3.5 py-2 text-xs font-semibold text-[#101A29] transition hover:bg-[#E5BD69]"
             >
-              <KeyRound className="w-3.5 h-3.5" />
-              Ubah Sandi Ruang
+              Kembali
             </button>
-          )}
-          <button
-            type="button"
-            onClick={onBack}
-            className="inline-flex items-center justify-center px-3.5 py-2 rounded-xl bg-white text-[#0F1F38] hover:bg-slate-100 text-xs font-semibold transition cursor-pointer"
-          >
-            Kembali ke Denah
-          </button>
+          </div>
         </div>
-      </div>
+      </section>
+
+      <section aria-label="Akses cepat ruang kerja" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <button type="button" onClick={() => setTab('cases')} className="group flex min-h-[92px] items-center gap-3 rounded-xl border border-[#D4A039]/35 bg-[#0C1C30] p-4 text-left text-white transition hover:border-[#E5BD69] hover:bg-[#10233A]">
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#D4A039]/15 text-[#E5BD69]"><Scale className="h-6 w-6" /></span>
+          <span><span className="block text-sm font-semibold">Perkara Saya</span><span className="mt-1 block text-[11px] text-white/45">Kelola perkara ditangani</span></span>
+        </button>
+        <button type="button" onClick={() => setTab('drafts')} className="group flex min-h-[92px] items-center gap-3 rounded-xl border border-[#36B3E5]/25 bg-[#0C1C30] p-4 text-left text-white transition hover:border-[#53B8E7] hover:bg-[#10233A]">
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#36B3E5]/12 text-[#53B8E7]"><FileText className="h-6 w-6" /></span>
+          <span><span className="block text-sm font-semibold">Dokumen Hukum</span><span className="mt-1 block text-[11px] text-white/45">Simpan dan ajukan draf</span></span>
+        </button>
+        <button type="button" onClick={onOpenMeeting} className="group flex min-h-[92px] items-center gap-3 rounded-xl border border-[#D4A039]/35 bg-[#0C1C30] p-4 text-left text-white transition hover:border-[#E5BD69] hover:bg-[#10233A]">
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#D4A039]/15 text-[#E5BD69]"><Video className="h-6 w-6" /></span>
+          <span><span className="block text-sm font-semibold">Meeting Room</span><span className="mt-1 block text-[11px] text-white/45">Diskusi dan koordinasi tim</span></span>
+        </button>
+        <button type="button" onClick={() => setTab('logs')} className="group flex min-h-[92px] items-center gap-3 rounded-xl border border-[#36B3E5]/25 bg-[#0C1C30] p-4 text-left text-white transition hover:border-[#53B8E7] hover:bg-[#10233A]">
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#36B3E5]/12 text-[#53B8E7]"><CalendarDays className="h-6 w-6" /></span>
+          <span><span className="block text-sm font-semibold">Jadwal Sidang</span><span className="mt-1 block text-[11px] text-white/45">Catat agenda dan jam kerja</span></span>
+        </button>
+      </section>
+
+      <section className="grid gap-3 md:grid-cols-3">
+        <div className="flex min-h-[84px] items-center gap-3 rounded-xl border border-white/[0.09] bg-[#0C1C30] px-4 text-white">
+          <span className="flex h-11 w-11 items-center justify-center rounded-lg bg-[#36B3E5]/12 text-[#53B8E7]"><Briefcase className="h-5 w-5" /></span>
+          <div><p className="text-2xl font-semibold">{workspace.cases.length}</p><p className="mt-1 text-[11px] text-white/45">Perkara aktif</p></div>
+        </div>
+        <div className="flex min-h-[84px] items-center gap-3 rounded-xl border border-white/[0.09] bg-[#0C1C30] px-4 text-white">
+          <span className="flex h-11 w-11 items-center justify-center rounded-lg bg-[#D4A039]/15 text-[#E5BD69]"><FileText className="h-5 w-5" /></span>
+          <div><p className="text-2xl font-semibold">{workspace.drafts.length}</p><p className="mt-1 text-[11px] text-white/45">Dokumen hukum</p></div>
+        </div>
+        <div className="flex min-h-[84px] items-center gap-3 rounded-xl border border-white/[0.09] bg-[#0C1C30] px-4 text-white">
+          <span className="flex h-11 w-11 items-center justify-center rounded-lg bg-[#9E1B1E]/20 text-[#F09A9C]"><Clock className="h-5 w-5" /></span>
+          <div><p className="text-2xl font-semibold">{workspace.drafts.filter((draft) => draft.reviewStatus === 'Menunggu Review').length}</p><p className="mt-1 text-[11px] text-white/45">Menunggu review</p></div>
+        </div>
+      </section>
+
+      <section className="grid gap-3 lg:grid-cols-[minmax(0,1.4fr)_minmax(280px,.6fr)]">
+        <div className="overflow-hidden rounded-xl border border-white/[0.09] bg-[#0C1C30]">
+          <div className="flex items-center justify-between border-b border-white/[0.08] px-4 py-4">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#D4A039]/[0.13] text-[#E5BD69]"><Scale className="h-4 w-4" /></span>
+              <h2 className="text-sm font-semibold text-white">Perkara Terbaru</h2>
+            </div>
+            <button type="button" onClick={() => setTab('cases')} className="text-[11px] font-semibold text-[#E5BD69]">Lihat semua</button>
+          </div>
+          {workspace.cases.length === 0 ? (
+            <p className="px-4 py-8 text-center text-xs text-white/45">Belum ada perkara yang dicatat.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs text-white">
+                <thead className="text-[10px] uppercase tracking-wide text-white/40">
+                  <tr><th className="px-4 py-3 font-semibold">Nomor perkara</th><th className="px-4 py-3 font-semibold">Jenis</th><th className="px-4 py-3 font-semibold">Klien</th><th className="px-4 py-3 font-semibold">Status</th></tr>
+                </thead>
+                <tbody className="divide-y divide-white/[0.06]">
+                  {workspace.cases.slice(0, 4).map((caseItem) => (
+                    <tr key={caseItem.id}>
+                      <td className="px-4 py-3 text-[#E5BD69]">{caseItem.caseNumber}</td>
+                      <td className="px-4 py-3 text-white/75">{caseItem.category}</td>
+                      <td className="px-4 py-3 text-white/75">{caseItem.clientName}</td>
+                      <td className="px-4 py-3"><span className="rounded-md bg-[#36B3E5]/12 px-2 py-1 text-[10px] font-semibold text-[#72CEF2]">{caseItem.status}</span></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        <div className="overflow-hidden rounded-xl border border-white/[0.09] bg-[#0C1C30]">
+          <div className="flex items-center justify-between border-b border-white/[0.08] px-4 py-4">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#36B3E5]/12 text-[#53B8E7]"><CalendarDays className="h-4 w-4" /></span>
+              <h2 className="text-sm font-semibold text-white">Jadwal Sidang Terdekat</h2>
+            </div>
+          </div>
+          {workspace.cases.filter((caseItem) => caseItem.nextHearingDate).length === 0 ? (
+            <p className="px-4 py-8 text-center text-xs text-white/45">Belum ada jadwal sidang.</p>
+          ) : (
+            <div className="divide-y divide-white/[0.07]">
+              {workspace.cases.filter((caseItem) => caseItem.nextHearingDate).slice(0, 3).map((caseItem) => (
+                <div key={caseItem.id} className="flex items-start gap-3 px-4 py-3.5">
+                  <span className="flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-lg bg-[#D4A039] text-[#101A29]">
+                    <span className="text-[13px] font-bold">{caseItem.nextHearingDate.slice(8, 10)}</span>
+                    <span className="text-[8px] font-bold uppercase">Sidang</span>
+                  </span>
+                  <div className="min-w-0"><p className="truncate text-xs font-semibold text-white">{caseItem.category}</p><p className="mt-1 truncate text-[10px] text-white/45">{caseItem.caseNumber} • {caseItem.court}</p></div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
 
       {/* Inline Change Password Form */}
       {showPassBox && (

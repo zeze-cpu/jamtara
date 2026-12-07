@@ -5,7 +5,6 @@ import {
   Check,
   CaretDown,
   CaretUp,
-  FileText,
   House,
   List,
   Power,
@@ -13,7 +12,7 @@ import {
   VideoCamera,
   X,
 } from '@phosphor-icons/react';
-import type { HeadOverview, OfficeNotification, UserProfile } from '../types/office';
+import type { OfficeNotification, UserProfile } from '../types/office';
 import type { ActiveTab } from './TopNavbar';
 import { JamtaraCrest } from './JamtaraCrest';
 import { api } from '../services/api';
@@ -31,7 +30,6 @@ const formatNotificationDate = (value: string) => {
 
 interface HeadLawyerShellProps {
   user: UserProfile;
-  overview: HeadOverview | null;
   activeTab: 'head-panel' | 'directory' | 'meeting';
   onSelectTab: (tab: ActiveTab) => void;
   onLogout: () => void;
@@ -41,7 +39,6 @@ interface HeadLawyerShellProps {
 
 export const HeadLawyerShell: React.FC<HeadLawyerShellProps> = ({
   user,
-  overview,
   activeTab,
   onSelectTab,
   onLogout,
@@ -58,7 +55,6 @@ export const HeadLawyerShell: React.FC<HeadLawyerShellProps> = ({
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const notificationPopoverRef = useRef<HTMLDivElement>(null);
   const profileMenuRef = useRef<HTMLDivElement>(null);
-  const pendingActionCount = overview?.pendingDrafts.length ?? 0;
   const unreadCount = notifications.filter((notification) => !notification.isRead).length;
 
   const refreshNotifications = async () => {
@@ -201,11 +197,6 @@ export const HeadLawyerShell: React.FC<HeadLawyerShellProps> = ({
               </button>
             );
           })}
-          <a href="#pending-review" title={sidebarCollapsed ? 'Antrean Review' : undefined} onClick={() => setMobileNavOpen(false)} aria-label={sidebarCollapsed ? 'Antrean Review' : undefined} className={`flex min-h-11 items-center gap-3 rounded-lg px-3.5 text-sm font-medium text-white/70 transition-colors hover:bg-white/[0.06] hover:text-white ${sidebarCollapsed ? 'lg:justify-center lg:px-0' : ''}`}>
-            <FileText size={19} />
-            <span className={sidebarCollapsed ? 'lg:hidden' : ''}>Antrean Review</span>
-            {pendingActionCount > 0 && <span className={`ml-auto rounded-md bg-[#9E1B1E] px-1.5 py-0.5 text-[10px] font-bold text-white ${sidebarCollapsed ? 'lg:hidden' : ''}`}>{pendingActionCount}</span>}
-          </a>
         </nav>
 
         <div aria-hidden="true" className={`mx-5 my-5 h-px bg-white/[0.08] ${sidebarCollapsed ? 'lg:mx-3' : ''}`} />

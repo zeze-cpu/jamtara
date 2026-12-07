@@ -17,7 +17,6 @@ import {
   X,
 } from 'lucide-react';
 import type { MeetingRoomMeta, UserProfile } from '../types/office';
-import type { HeadOverview } from '../types/office';
 import type { ActiveTab } from './TopNavbar';
 import { HeadLawyerShell } from './HeadLawyerShell';
 
@@ -27,7 +26,6 @@ interface MeetingRoomProps {
   onExitToOffice: () => void;
   onCreateMeeting: (title: string, category: string) => Promise<MeetingRoomMeta>;
   onEndMeeting: (meetingId: string) => Promise<unknown>;
-  overview: HeadOverview | null;
   onSelectTab: (tab: ActiveTab) => void;
   onLogout: () => void;
 }
@@ -182,7 +180,6 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
   onExitToOffice,
   onCreateMeeting,
   onEndMeeting,
-  overview,
   onSelectTab,
   onLogout,
 }) => {
@@ -764,7 +761,6 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
       return (
         <HeadLawyerShell
           user={user}
-          overview={overview}
           activeTab="meeting"
           onSelectTab={onSelectTab}
           onLogout={onLogout}
