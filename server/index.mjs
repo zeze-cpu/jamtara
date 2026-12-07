@@ -1,10 +1,11 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import cors from 'cors';
-import { JamtaraStore } from './store.mjs';
+import { DOCUMENT_UPLOAD_DIR, JamtaraStore } from './store.mjs';
 import { attachMeetingWebSocket, getMeetingParticipantCount } from './ws-meeting.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -113,8 +114,13 @@ app.get('/api/rooms/:roomId/workspace', requireAuth, async (req, res, next) => {
 app.post('/api/rooms/:roomId/change-password', requireAuth, async (req, res, next) => {
   try {
     const { roomId } = req.params;
-    const { newPassword } = req.body || {};
-    const result = await store.changeRoomPassword(req.sessionInfo, roomId, newPassword);
+    const { currentPassword, newPassword } = req.body || {};
+    const result = await store.changeRoomPassword(
+      req.sessionInfo,
+      roomId,
+      currentPassword,
+      newPassword
+    );
     if (!result.ok) {
       return res.status(result.status).json({ error: result.error });
     }
@@ -166,6 +172,131 @@ app.post('/api/rooms/:roomId/drafts', requireAuth, async (req, res, next) => {
   }
 });
 
+app.post(
+  '/api/rooms/:roomId/documents',
+  requireAuth,
+  express.raw({ type: 'application/octet-stream', limit: '25mb' }),
+  async (req, res, next) => {
+    let storedPath;
+    try {
+      const { roomId } = req.params;
+      if (!store.hasRoomAccess(req.sessionInfo, roomId)) {
+        return res.status(403).json({ error: 'Akses ruang kerja belum dibuka.' });
+      }
+
+      let metadata;
+      try {
+        metadata = JSON.parse(decodeURIComponent(req.get('X-Document-Metadata') || ''));
+      } catch {
+        return res.status(400).json({ error: 'Informasi dokumen tidak valid.' });
+      }
+      if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) {
+        return res.status(400).json({ error: 'Informasi dokumen tidak valid.' });
+      }
+
+      const file = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+      const originalFileName = String(metadata.fileName || '').replace(/^.*[\\/]/, '').trim();
+      const extension = path.extname(originalFileName).toLowerCase();
+      const allowedExtensions = new Set(['.pdf', '.doc', '.docx', '.jpg', '.jpeg', '.png']);
+      const title = String(metadata.title || '').trim();
+      const docType = String(metadata.docType || '').trim();
+      const caseId = String(metadata.caseId || '').trim();
+      const documentDate = String(metadata.documentDate || '').trim();
+      const description = String(metadata.description || '').trim();
+      const accessLevel = String(metadata.accessLevel || '').trim();
+      const parsedDocumentDate = new Date(`${documentDate}T00:00:00Z`);
+
+      if (!title || title.length > 220 || !docType || docType.length > 100 || !caseId) {
+        return res.status(400).json({ error: 'Perkara, jenis, dan judul dokumen wajib diisi.' });
+      }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(documentDate) ||
+          Number.isNaN(parsedDocumentDate.getTime()) ||
+          parsedDocumentDate.toISOString().slice(0, 10) !== documentDate) {
+        return res.status(400).json({ error: 'Tanggal dokumen tidak valid.' });
+      }
+      if (!originalFileName || originalFileName.length > 255 || !allowedExtensions.has(extension)) {
+        return res.status(400).json({ error: 'Format file harus PDF, DOC, DOCX, JPG, atau PNG.' });
+      }
+      if (!file.length) {
+        return res.status(400).json({ error: 'File dokumen wajib dipilih.' });
+      }
+      if (description.length > 500) {
+        return res.status(400).json({ error: 'Deskripsi maksimal 500 karakter.' });
+      }
+      if (!['Internal Tim Hukum', 'Khusus Kepala Pengacara'].includes(accessLevel)) {
+        return res.status(400).json({ error: 'Tingkat akses dokumen tidak valid.' });
+      }
+      if (accessLevel === 'Khusus Kepala Pengacara' && req.sessionInfo.user.role !== 'KEPALA_PENGACARA') {
+        return res.status(403).json({ error: 'Tingkat akses khusus hanya dapat dipilih Kepala Pengacara.' });
+      }
+
+      const storedFileName = `${crypto.randomUUID()}${extension}`;
+      await fs.promises.mkdir(DOCUMENT_UPLOAD_DIR, { recursive: true });
+      storedPath = path.join(DOCUMENT_UPLOAD_DIR, storedFileName);
+      await fs.promises.writeFile(storedPath, file, { flag: 'wx' });
+
+      const draft = await store.addDraft(req.sessionInfo, roomId, {
+        title,
+        docType,
+        caseId,
+        content: description || 'Dokumen diunggah sebagai lampiran.',
+        submitForReview: false,
+        documentDetails: {
+          documentNumber: String(metadata.documentNumber || '').trim().slice(0, 120),
+          documentDate,
+          accessLevel,
+          description,
+          originalFileName,
+          storedFileName,
+          fileSize: file.length,
+        },
+      });
+
+      res.status(201).json({ draft });
+    } catch (error) {
+      if (storedPath) {
+        try {
+          await fs.promises.unlink(storedPath);
+        } catch (cleanupError) {
+          if (cleanupError.code !== 'ENOENT') {
+            console.error('[Document upload cleanup failed]', cleanupError);
+          }
+        }
+      }
+      next(error);
+    }
+  }
+);
+
+app.get('/api/drafts/:draftId/file', requireAuth, async (req, res, next) => {
+  try {
+    const attachment = await store.getDraftAttachment(req.params.draftId);
+    if (!attachment) return res.status(404).json({ error: 'Lampiran dokumen tidak ditemukan.' });
+    if (!store.hasRoomAccess(req.sessionInfo, attachment.room_id)) {
+      return res.status(403).json({ error: 'Anda tidak memiliki akses ke lampiran ini.' });
+    }
+    if (attachment.access_level === 'Khusus Kepala Pengacara' &&
+        req.sessionInfo.user.role !== 'KEPALA_PENGACARA') {
+      return res.status(403).json({ error: 'Dokumen ini hanya dapat diakses Kepala Pengacara.' });
+    }
+
+    const filePath = path.join(DOCUMENT_UPLOAD_DIR, attachment.stored_file_name);
+    try {
+      await fs.promises.access(filePath, fs.constants.R_OK);
+    } catch {
+      return res.status(404).json({ error: 'File lampiran tidak tersedia di penyimpanan.' });
+    }
+
+    res.setHeader('Content-Type', 'application/octet-stream');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.download(filePath, attachment.original_file_name, (error) => {
+      if (error) next(error);
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
 app.post('/api/drafts/:draftId/review', requireAuth, async (req, res, next) => {
   try {
     if (req.sessionInfo.user.role !== 'KEPALA_PENGACARA') {
@@ -197,6 +328,62 @@ app.post('/api/rooms/:roomId/logs', requireAuth, async (req, res, next) => {
     res.status(201).json({ log: created });
   } catch (err) {
     next(err);
+  }
+});
+
+app.post('/api/rooms/:roomId/hearings', requireAuth, async (req, res, next) => {
+  try {
+    const { roomId } = req.params;
+    if (!store.hasRoomAccess(req.sessionInfo, roomId)) {
+      return res.status(403).json({ error: 'Akses ruang kerja belum dibuka.' });
+    }
+
+    const payload = req.body || {};
+    const caseId = String(payload.caseId || '').trim();
+    const court = String(payload.court || '').trim();
+    const agenda = String(payload.agenda || '').trim();
+    const hearingDate = String(payload.hearingDate || '').trim();
+    const startTime = String(payload.startTime || '').trim();
+    const endTime = String(payload.endTime || '').trim();
+    const attendees = payload.attendees;
+    const notes = String(payload.notes || '').trim();
+    const parsedDate = new Date(`${hearingDate}T00:00:00Z`);
+    const validDate = /^\d{4}-\d{2}-\d{2}$/.test(hearingDate) &&
+      !Number.isNaN(parsedDate.getTime()) &&
+      parsedDate.toISOString().slice(0, 10) === hearingDate;
+
+    if (!caseId || !court || court.length > 150 || !agenda || agenda.length > 160) {
+      return res.status(400).json({ error: 'Perkara, pengadilan, dan agenda sidang wajib diisi.' });
+    }
+    if (!validDate || !/^([01]\d|2[0-3]):[0-5]\d$/.test(startTime) ||
+        !/^([01]\d|2[0-3]):[0-5]\d$/.test(endTime) || endTime <= startTime) {
+      return res.status(400).json({ error: 'Tanggal dan rentang waktu sidang tidak valid.' });
+    }
+    if (!Array.isArray(attendees) ||
+        attendees.some((attendee) => !['Klien', 'Pihak Lawan', 'Saksi', 'Lainnya'].includes(attendee)) ||
+        new Set(attendees).size !== attendees.length) {
+      return res.status(400).json({ error: 'Daftar pihak yang hadir tidak valid.' });
+    }
+    if (notes.length > 500 || String(payload.caseNumber || '').length > 120 ||
+        String(payload.courtroom || '').length > 120 || String(payload.judge || '').length > 180) {
+      return res.status(400).json({ error: 'Informasi sidang melebihi batas karakter.' });
+    }
+
+    const hearing = await store.addCourtHearing(req.sessionInfo, roomId, {
+      ...payload,
+      caseId,
+      court,
+      agenda,
+      hearingDate,
+      startTime,
+      endTime,
+      attendees,
+      notes,
+    });
+    if (!hearing) return res.status(400).json({ error: 'Perkara tidak ditemukan di ruang kerja ini.' });
+    res.status(201).json({ hearing });
+  } catch (error) {
+    next(error);
   }
 });
 
@@ -281,6 +468,9 @@ app.delete('/api/meetings/:meetingId', requireAuth, async (req, res, next) => {
 
 app.use((err, _req, res, _next) => {
   console.error('[API Error]', err);
+  if (err?.status === 413) {
+    return res.status(413).json({ error: 'Ukuran file maksimal 25 MB.' });
+  }
   const databaseUnavailable = [
     'ECONNREFUSED',
     'PROTOCOL_CONNECTION_LOST',

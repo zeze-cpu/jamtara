@@ -77,6 +77,20 @@ CREATE TABLE IF NOT EXISTS `legal_drafts` (
   CONSTRAINT `fk_drafts_case` FOREIGN KEY (`case_id`) REFERENCES `legal_cases` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS `legal_document_details` (
+  `draft_id` VARCHAR(64) NOT NULL,
+  `document_number` VARCHAR(120) NOT NULL DEFAULT '',
+  `document_date` DATE NOT NULL,
+  `access_level` VARCHAR(40) NOT NULL DEFAULT 'Internal Tim Hukum',
+  `description` VARCHAR(500) NOT NULL DEFAULT '',
+  `original_file_name` VARCHAR(255) NOT NULL,
+  `stored_file_name` VARCHAR(80) NOT NULL,
+  `file_size` INT UNSIGNED NOT NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`draft_id`),
+  CONSTRAINT `fk_document_details_draft` FOREIGN KEY (`draft_id`) REFERENCES `legal_drafts` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS `work_logs` (
   `id` VARCHAR(64) NOT NULL,
   `room_id` VARCHAR(64) NOT NULL,
@@ -90,6 +104,28 @@ CREATE TABLE IF NOT EXISTS `work_logs` (
   PRIMARY KEY (`id`),
   KEY `idx_logs_room` (`room_id`),
   CONSTRAINT `fk_logs_room` FOREIGN KEY (`room_id`) REFERENCES `lawyer_rooms` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `court_hearings` (
+  `id` VARCHAR(64) NOT NULL,
+  `room_id` VARCHAR(64) NOT NULL,
+  `case_id` VARCHAR(64) NULL,
+  `case_number` VARCHAR(120) NOT NULL DEFAULT '',
+  `court` VARCHAR(150) NOT NULL,
+  `courtroom` VARCHAR(120) NOT NULL DEFAULT '',
+  `agenda` VARCHAR(160) NOT NULL,
+  `judge` VARCHAR(180) NOT NULL DEFAULT '',
+  `hearing_date` DATE NOT NULL,
+  `start_time` TIME NOT NULL,
+  `end_time` TIME NOT NULL,
+  `attendees_json` TEXT NOT NULL,
+  `notes` VARCHAR(500) NOT NULL DEFAULT '',
+  `created_by` VARCHAR(160) NOT NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_hearings_room_date` (`room_id`, `hearing_date`, `start_time`),
+  CONSTRAINT `fk_hearings_room` FOREIGN KEY (`room_id`) REFERENCES `lawyer_rooms` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_hearings_case` FOREIGN KEY (`case_id`) REFERENCES `legal_cases` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `meeting_rooms` (

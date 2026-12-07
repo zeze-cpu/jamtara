@@ -61,6 +61,12 @@ export interface LegalDraft {
   headLawyerNote: string;
   authorName: string;
   updatedAt: string;
+  documentNumber?: string;
+  documentDate?: string;
+  accessLevel?: string;
+  description?: string;
+  fileName?: string;
+  fileSize?: number;
 }
 
 export interface WorkLog {
@@ -72,6 +78,24 @@ export interface WorkLog {
   billable: boolean;
   authorName: string;
   date: string;
+}
+
+export interface CourtHearing {
+  id: string;
+  roomId: string;
+  caseId: string;
+  caseNumber: string;
+  court: string;
+  courtroom: string;
+  agenda: string;
+  judge: string;
+  hearingDate: string;
+  startTime: string;
+  endTime: string;
+  attendees: string[];
+  notes: string;
+  createdBy: string;
+  createdAt: string;
 }
 
 export interface RoomWorkspace {
@@ -90,6 +114,7 @@ export interface RoomWorkspace {
   cases: LegalCase[];
   drafts: LegalDraft[];
   workLogs: WorkLog[];
+  hearings?: CourtHearing[];
 }
 
 export interface HeadOverview {

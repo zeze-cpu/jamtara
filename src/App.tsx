@@ -5,7 +5,7 @@ import { LoginPortal } from './components/LoginPortal';
 import { type ActiveTab } from './components/TopNavbar';
 import { OfficeDirectory } from './components/OfficeDirectory';
 import { RoomPasswordModal } from './components/RoomPasswordModal';
-import { LawyerWorkspace } from './components/LawyerWorkspace';
+import { LawyerWorkspace, type LawyerWorkspaceSection } from './components/LawyerWorkspace';
 import { HeadLawyerPanel } from './components/HeadLawyerPanel';
 import { MeetingRoom } from './components/MeetingRoom';
 import { LawyerShell } from './components/LawyerShell';
@@ -28,6 +28,11 @@ export const App: React.FC = () => {
   const [roomsError, setRoomsError] = useState('');
   const [headOverviewError, setHeadOverviewError] = useState('');
   const [activeWorkspace, setActiveWorkspace] = useState<RoomWorkspace | null>(null);
+  const [workspaceSection, setWorkspaceSection] = useState<LawyerWorkspaceSection>('overview');
+  const [caseFormRequest, setCaseFormRequest] = useState(0);
+  const [documentFormRequest, setDocumentFormRequest] = useState(0);
+  const [hearingFormRequest, setHearingFormRequest] = useState(0);
+  const [showRoomPasswordForm, setShowRoomPasswordForm] = useState(false);
 
   // Password prompt state when a regular lawyer tries to enter a locked room
   const [promptRoom, setPromptRoom] = useState<LawyerRoomSummary | null>(null);
@@ -262,31 +267,48 @@ export const App: React.FC = () => {
             <LawyerWorkspace
               user={user}
               workspace={activeWorkspace}
-              onBack={() => {
-                setActiveTab('head-panel');
-                void loadOfficeData(user);
-              }}
               onRefresh={refreshActiveWorkspace}
               onOpenMeeting={() => setActiveTab('meeting')}
+              showPassBox={showRoomPasswordForm}
+              onPassBoxChange={setShowRoomPasswordForm}
             />
           ) : (
             <LawyerShell
               user={user}
               activeTab="workspace"
+              cases={activeWorkspace.cases}
+              onOpenCaseForm={() => {
+                setWorkspaceSection('cases');
+                setCaseFormRequest((request) => request + 1);
+              }}
+              onOpenDocumentForm={() => {
+                setWorkspaceSection('drafts');
+                setDocumentFormRequest((request) => request + 1);
+              }}
+              onOpenHearingForm={() => {
+                setWorkspaceSection('hearings');
+                setHearingFormRequest((request) => request + 1);
+              }}
+              canChangePassword={user.id === activeWorkspace.room.ownerId}
+              onOpenPasswordChange={() => setShowRoomPasswordForm(true)}
               onSelectTab={(tab) => {
                 if (tab === 'meeting') setActiveTab('meeting');
                 else if (tab === 'workspace' && user.roomId) void enterRoomDirect(user.roomId);
               }}
+              onSelectWorkspaceSection={(section) => setWorkspaceSection(section)}
               onLogout={handleLogout}
             >
               <LawyerWorkspace
                 user={user}
                 workspace={activeWorkspace}
-                onBack={() => {
-                  if (user.roomId) void enterRoomDirect(user.roomId);
-                }}
+                initialSection={workspaceSection}
+                caseFormRequest={caseFormRequest}
+                documentFormRequest={documentFormRequest}
+                hearingFormRequest={hearingFormRequest}
                 onRefresh={refreshActiveWorkspace}
                 onOpenMeeting={() => setActiveTab('meeting')}
+                showPassBox={showRoomPasswordForm}
+                onPassBoxChange={setShowRoomPasswordForm}
               />
             </LawyerShell>
           )
@@ -326,6 +348,19 @@ export const App: React.FC = () => {
             <LawyerShell
               user={user}
               activeTab="meeting"
+              cases={activeWorkspace?.cases ?? []}
+              onOpenCaseForm={() => {
+                setWorkspaceSection('cases');
+                setCaseFormRequest((request) => request + 1);
+              }}
+              onOpenDocumentForm={() => {
+                setWorkspaceSection('drafts');
+                setDocumentFormRequest((request) => request + 1);
+              }}
+              onOpenHearingForm={() => {
+                setWorkspaceSection('hearings');
+                setHearingFormRequest((request) => request + 1);
+              }}
               onSelectTab={(tab) => {
                 if (tab === 'meeting') setActiveTab('meeting');
                 else if (tab === 'workspace' && user.roomId) void enterRoomDirect(user.roomId);

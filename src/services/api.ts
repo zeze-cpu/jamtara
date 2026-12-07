@@ -1,5 +1,6 @@
 import type {
   HeadOverview,
+  CourtHearing,
   LegalCase,
   LegalDraft,
   LawyerRoomSummary,
@@ -28,10 +29,14 @@ export function setStoredToken(token: string | null, remember = true) {
   }
 }
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+async function request<T>(
+  path: string,
+  options: RequestInit = {},
+  timeoutMs = 15000
+): Promise<T> {
   const token = getStoredToken();
   const controller = new AbortController();
-  const timeoutId = window.setTimeout(() => controller.abort(), 15000);
+  const timeoutId = window.setTimeout(() => controller.abort(), timeoutMs);
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...(options.headers as Record<string, string> | undefined),
@@ -90,10 +95,10 @@ export const api = {
   getWorkspace(roomId: string) {
     return request<{ workspace: RoomWorkspace }>(`/api/rooms/${roomId}/workspace`);
   },
-  changeRoomPassword(roomId: string, newPassword: string) {
+  changeRoomPassword(roomId: string, currentPassword: string, newPassword: string) {
     return request<{ ok: boolean; message: string }>(`/api/rooms/${roomId}/change-password`, {
       method: 'POST',
-      body: JSON.stringify({ newPassword }),
+      body: JSON.stringify({ currentPassword, newPassword }),
     });
   },
   createCase(roomId: string, payload: Partial<LegalCase>) {
@@ -117,6 +122,40 @@ export const api = {
       body: JSON.stringify(payload),
     });
   },
+  createUploadedDocument(
+    roomId: string,
+    payload: {
+      caseId: string;
+      title: string;
+      docType: string;
+      documentNumber: string;
+      documentDate: string;
+      accessLevel: string;
+      description: string;
+      fileName: string;
+    },
+    file: File
+  ) {
+    return request<{ draft: LegalDraft }>(`/api/rooms/${roomId}/documents`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/octet-stream',
+        'X-Document-Metadata': encodeURIComponent(JSON.stringify(payload)),
+      },
+      body: file,
+    }, 120000);
+  },
+  async downloadDraftFile(draftId: string) {
+    const token = getStoredToken();
+    const response = await fetch(`/api/drafts/${draftId}/file`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      throw new Error(data.error || `Unduhan gagal (${response.status}).`);
+    }
+    return response.blob();
+  },
   reviewDraft(draftId: string, reviewStatus: LegalDraft['reviewStatus'], headLawyerNote: string) {
     return request<{ draft: LegalDraft }>(`/api/drafts/${draftId}/review`, {
       method: 'POST',
@@ -125,6 +164,12 @@ export const api = {
   },
   createWorkLog(roomId: string, payload: Partial<WorkLog>) {
     return request<{ log: WorkLog }>(`/api/rooms/${roomId}/logs`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  createCourtHearing(roomId: string, payload: Partial<CourtHearing>) {
+    return request<{ hearing: CourtHearing }>(`/api/rooms/${roomId}/hearings`, {
       method: 'POST',
       body: JSON.stringify(payload),
     });

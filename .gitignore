@@ -12,4 +12,5 @@ dist/
 .env
 .env.local
 server/data/runtime-store.json
+server/document-uploads/
 *.log

@@ -6,6 +6,8 @@ import mysql from 'mysql2/promise';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SCHEMA_PATH = path.join(__dirname, '..', 'database', 'jamtara_office.sql');
+export const DOCUMENT_UPLOAD_DIR =
+  process.env.DOCUMENT_UPLOAD_DIR || path.join(__dirname, 'document-uploads');
 
 function hashSecret(secret) {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -486,11 +488,26 @@ export class JamtaraStore {
       [roomId]
     );
     const [draftRows] = await this.pool.query(
-      'SELECT * FROM legal_drafts WHERE room_id = ? ORDER BY updated_at DESC',
-      [roomId]
+      `SELECT d.*, dd.document_number, dd.document_date, dd.access_level,
+              dd.description AS document_description, dd.original_file_name,
+              dd.stored_file_name, dd.file_size
+       FROM legal_drafts d
+       LEFT JOIN legal_document_details dd ON dd.draft_id = d.id
+       WHERE d.room_id = ?
+         AND (dd.access_level IS NULL OR dd.access_level != 'Khusus Kepala Pengacara' OR ? = 'KEPALA_PENGACARA')
+       ORDER BY d.updated_at DESC`,
+      [roomId, sessionInfo.user.role]
     );
     const [logRows] = await this.pool.query(
       'SELECT * FROM work_logs WHERE room_id = ? ORDER BY work_date DESC, created_at DESC',
+      [roomId]
+    );
+    const [hearingRows] = await this.pool.query(
+      `SELECT h.*, COALESCE(NULLIF(h.case_number, ''), c.case_number, '') AS resolved_case_number
+       FROM court_hearings h
+       LEFT JOIN legal_cases c ON c.id = h.case_id
+       WHERE h.room_id = ?
+       ORDER BY h.hearing_date ASC, h.start_time ASC`,
       [roomId]
     );
 
@@ -536,6 +553,12 @@ export class JamtaraStore {
         headLawyerNote: d.head_lawyer_note,
         authorName: d.author_name,
         updatedAt: d.updated_at,
+        documentNumber: d.document_number ?? undefined,
+        documentDate: d.document_date ?? undefined,
+        accessLevel: d.access_level ?? undefined,
+        description: d.document_description ?? undefined,
+        fileName: d.original_file_name ?? undefined,
+        fileSize: d.file_size == null ? undefined : Number(d.file_size),
       })),
       workLogs: logRows.map((l) => ({
         id: l.id,
@@ -547,10 +570,27 @@ export class JamtaraStore {
         authorName: l.author_name,
         date: l.work_date,
       })),
+      hearings: hearingRows.map((h) => ({
+        id: h.id,
+        roomId: h.room_id,
+        caseId: h.case_id,
+        caseNumber: h.resolved_case_number,
+        court: h.court,
+        courtroom: h.courtroom,
+        agenda: h.agenda,
+        judge: h.judge,
+        hearingDate: h.hearing_date,
+        startTime: h.start_time,
+        endTime: h.end_time,
+        attendees: JSON.parse(h.attendees_json),
+        notes: h.notes,
+        createdBy: h.created_by,
+        createdAt: h.created_at,
+      })),
     };
   }
 
-  async changeRoomPassword(sessionInfo, roomId, newPassword) {
+  async changeRoomPassword(sessionInfo, roomId, currentPassword, newPassword) {
     const [rows] = await this.pool.query('SELECT * FROM lawyer_rooms WHERE id = ? LIMIT 1', [
       roomId,
     ]);
@@ -567,12 +607,26 @@ export class JamtaraStore {
         error: 'Hanya pemilik ruangan yang sudah masuk atau Kepala Pengacara yang dapat mengubah sandi.',
       };
     }
-    if (!newPassword || String(newPassword).trim().length < 4) {
-      return { ok: false, status: 400, error: 'Sandi baru minimal 4 karakter.' };
+    if (!currentPassword || !verifySecret(String(currentPassword).trim(), room.room_password_hash)) {
+      return { ok: false, status: 400, error: 'Sandi saat ini tidak sesuai.' };
+    }
+
+    const password = String(newPassword || '').trim();
+    const meetsRequirements =
+      password.length >= 8 &&
+      /[A-Z]/.test(password) &&
+      /[a-z]/.test(password) &&
+      /[\d\W_]/.test(password);
+    if (!meetsRequirements) {
+      return {
+        ok: false,
+        status: 400,
+        error: 'Sandi baru harus minimal 8 karakter, memiliki huruf besar dan kecil, serta angka atau simbol.',
+      };
     }
 
     await this.pool.query('UPDATE lawyer_rooms SET room_password_hash = ? WHERE id = ?', [
-      hashSecret(String(newPassword).trim()),
+      hashSecret(password),
       roomId,
     ]);
     return { ok: true };
@@ -654,6 +708,17 @@ export class JamtaraStore {
     };
   }
 
+  async getDraftAttachment(draftId) {
+    const [rows] = await this.pool.query(
+      `SELECT d.room_id, dd.original_file_name, dd.stored_file_name, dd.access_level
+       FROM legal_drafts d
+       JOIN legal_document_details dd ON dd.draft_id = d.id
+       WHERE d.id = ? LIMIT 1`,
+      [draftId]
+    );
+    return rows[0] || null;
+  }
+
   async addDraft(sessionInfo, roomId, payload) {
     const id = `draft-${crypto.randomUUID().slice(0, 8)}`;
     const title = String(payload.title || '').trim();
@@ -663,23 +728,58 @@ export class JamtaraStore {
     const evidenceList = String(payload.evidenceList || '').trim();
     const reviewStatus = payload.submitForReview ? 'Menunggu Review' : 'Draft';
 
-    await this.pool.query(
-      `INSERT INTO legal_drafts (id, room_id, case_id, title, doc_type, legal_basis, content, evidence_list, review_status, head_lawyer_note, author_name)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        id,
-        roomId,
-        payload.caseId || null,
-        title,
-        docType,
-        legalBasis,
-        content,
-        evidenceList,
-        reviewStatus,
-        '',
-        sessionInfo.user.name,
-      ]
-    );
+    const connection = await this.pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      if (payload.caseId) {
+        const [caseRows] = await connection.query(
+          'SELECT id FROM legal_cases WHERE id = ? AND room_id = ? LIMIT 1',
+          [payload.caseId, roomId]
+        );
+        if (!caseRows.length) throw new Error('Perkara yang dipilih tidak ditemukan di ruang kerja ini.');
+      }
+      await connection.query(
+        `INSERT INTO legal_drafts (id, room_id, case_id, title, doc_type, legal_basis, content, evidence_list, review_status, head_lawyer_note, author_name)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          id,
+          roomId,
+          payload.caseId || null,
+          title,
+          docType,
+          legalBasis,
+          content,
+          evidenceList,
+          reviewStatus,
+          '',
+          sessionInfo.user.name,
+        ]
+      );
+      if (payload.documentDetails) {
+        const details = payload.documentDetails;
+        await connection.query(
+          `INSERT INTO legal_document_details
+            (draft_id, document_number, document_date, access_level, description, original_file_name, stored_file_name, file_size)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            id,
+            details.documentNumber,
+            details.documentDate,
+            details.accessLevel,
+            details.description,
+            details.originalFileName,
+            details.storedFileName,
+            details.fileSize,
+          ]
+        );
+      }
+      await connection.commit();
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
 
     if (reviewStatus === 'Menunggu Review') {
       const [recipients] = await this.pool.query(
@@ -709,6 +809,16 @@ export class JamtaraStore {
       headLawyerNote: '',
       authorName: sessionInfo.user.name,
       updatedAt: new Date().toISOString(),
+      ...(payload.documentDetails
+        ? {
+            documentNumber: payload.documentDetails.documentNumber,
+            documentDate: payload.documentDetails.documentDate,
+            accessLevel: payload.documentDetails.accessLevel,
+            description: payload.documentDetails.description,
+            fileName: payload.documentDetails.originalFileName,
+            fileSize: payload.documentDetails.fileSize,
+          }
+        : {}),
     };
   }
 
@@ -722,6 +832,35 @@ export class JamtaraStore {
       draftId,
     ]);
     const d = rows[0];
+    const [rooms] = await this.pool.query(
+      'SELECT owner_id FROM lawyer_rooms WHERE id = ? LIMIT 1',
+      [d.room_id]
+    );
+    const recipientId = rooms[0]?.owner_id;
+    if (recipientId) {
+      const statusKey = d.review_status.replace(/[^a-z0-9]+/gi, '_').toUpperCase();
+      const title = d.review_status === 'Disetujui'
+        ? 'Berkas hukum disetujui'
+        : d.review_status === 'Revisi'
+          ? 'Berkas hukum perlu revisi'
+          : `Status berkas: ${d.review_status}`;
+      const message = `Berkas “${d.title}” diperbarui menjadi ${d.review_status}.`;
+      await this.pool.query(
+        `INSERT IGNORE INTO office_notifications
+          (id, recipient_user_id, type, title, message, entity_id, room_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [
+          `notification-${crypto.randomUUID()}`,
+          recipientId,
+          `DRAFT_REVIEW_${statusKey}`,
+          title,
+          message,
+          d.id,
+          d.room_id,
+        ]
+      );
+    }
+
     return {
       id: d.id,
       roomId: d.room_id,
@@ -805,6 +944,57 @@ export class JamtaraStore {
       authorName: sessionInfo.user.name,
       date: workDate,
     };
+  }
+
+  async addCourtHearing(sessionInfo, roomId, payload) {
+    const [caseRows] = await this.pool.query(
+      'SELECT case_number FROM legal_cases WHERE id = ? AND room_id = ? LIMIT 1',
+      [payload.caseId, roomId]
+    );
+    if (!caseRows.length) return null;
+
+    const id = `hearing-${crypto.randomUUID().slice(0, 8)}`;
+    const caseNumber = String(payload.caseNumber || caseRows[0].case_number).trim();
+    const hearing = {
+      id,
+      roomId,
+      caseId: payload.caseId,
+      caseNumber,
+      court: String(payload.court).trim(),
+      courtroom: String(payload.courtroom || '').trim(),
+      agenda: String(payload.agenda).trim(),
+      judge: String(payload.judge || '').trim(),
+      hearingDate: String(payload.hearingDate),
+      startTime: String(payload.startTime),
+      endTime: String(payload.endTime),
+      attendees: payload.attendees,
+      notes: String(payload.notes || '').trim(),
+      createdBy: sessionInfo.user.name,
+    };
+
+    await this.pool.query(
+      `INSERT INTO court_hearings
+        (id, room_id, case_id, case_number, court, courtroom, agenda, judge, hearing_date, start_time, end_time, attendees_json, notes, created_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        id,
+        roomId,
+        hearing.caseId,
+        hearing.caseNumber,
+        hearing.court,
+        hearing.courtroom,
+        hearing.agenda,
+        hearing.judge,
+        hearing.hearingDate,
+        hearing.startTime,
+        hearing.endTime,
+        JSON.stringify(hearing.attendees),
+        hearing.notes,
+        hearing.createdBy,
+      ]
+    );
+
+    return { ...hearing, createdAt: new Date().toISOString() };
   }
 
   async getHeadOverview() {
