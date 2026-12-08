@@ -1,9 +1,6 @@
+import crypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
 
-/**
- * Tracks active participants per meeting room ID:
- * Map<roomId, Map<peerId, { ws, peerId, name, role, micOn, camOn, handRaised, screenSharing }>>
- */
 const meetingRooms = new Map();
 
 export function getMeetingParticipantCount(roomId) {
@@ -16,8 +13,7 @@ function broadcastToRoom(roomId, payload, excludePeerId = null) {
   if (!room) return;
   const serialized = JSON.stringify(payload);
   for (const [peerId, client] of room.entries()) {
-    if (peerId === excludePeerId) continue;
-    if (client.ws.readyState === 1) {
+    if (peerId !== excludePeerId && client.ws.readyState === 1) {
       client.ws.send(serialized);
     }
   }
@@ -26,46 +22,113 @@ function broadcastToRoom(roomId, payload, excludePeerId = null) {
 function getRoomRoster(roomId) {
   const room = meetingRooms.get(roomId);
   if (!room) return [];
-  return Array.from(room.values()).map(({ ws: _ws, ...meta }) => meta);
+  return Array.from(room.values()).map((participant) => ({
+    peerId: participant.peerId,
+    name: participant.name,
+    role: participant.role,
+    micOn: participant.micOn,
+    camOn: participant.camOn,
+    handRaised: participant.handRaised,
+    screenSharing: participant.screenSharing,
+  }));
 }
 
-export function attachMeetingWebSocket(httpServer) {
-  const wss = new WebSocketServer({ server: httpServer, path: '/ws' });
+export function closeMeetingRoom(roomId) {
+  const room = meetingRooms.get(roomId);
+  if (!room) return;
+
+  const serialized = JSON.stringify({ type: 'room-ended' });
+  for (const client of room.values()) {
+    if (client.ws.readyState === 1) {
+      client.ws.send(serialized);
+      client.ws.close();
+    }
+  }
+  meetingRooms.delete(roomId);
+}
+
+export function attachMeetingWebSocket(httpServer, { authenticate, getMeeting }) {
+  const wss = new WebSocketServer({
+    server: httpServer,
+    path: '/ws',
+    maxPayload: 2 * 1024 * 1024,
+  });
 
   wss.on('connection', (ws) => {
+    let sessionInfo = null;
     let joinedRoomId = null;
     let myPeerId = null;
+    let meetingHostUserId = null;
+    const authTimer = setTimeout(() => ws.close(1008, 'Authentication required'), 10000);
+
+    const send = (payload) => {
+      if (ws.readyState === 1) ws.send(JSON.stringify(payload));
+    };
 
     const cleanup = () => {
       if (!joinedRoomId || !myPeerId) return;
       const room = meetingRooms.get(joinedRoomId);
-      if (room) {
+      if (room && room.get(myPeerId)?.ws === ws) {
         room.delete(myPeerId);
         broadcastToRoom(joinedRoomId, {
           type: 'peer-left',
           peerId: myPeerId,
           participants: getRoomRoster(joinedRoomId),
         });
-        if (room.size === 0) {
-          meetingRooms.delete(joinedRoomId);
-        }
+        if (room.size === 0) meetingRooms.delete(joinedRoomId);
       }
       joinedRoomId = null;
       myPeerId = null;
+      meetingHostUserId = null;
     };
 
-    ws.on('message', (raw) => {
+    const handleMessage = async (raw) => {
       let msg;
       try {
         msg = JSON.parse(raw.toString());
       } catch {
+        send({ type: 'error', message: 'Pesan meeting tidak valid.' });
+        return;
+      }
+      if (!msg || typeof msg !== 'object' || Array.isArray(msg)) return;
+
+      if (!sessionInfo) {
+        if (msg.type !== 'authenticate') {
+          ws.close(1008, 'Authentication required');
+          return;
+        }
+        const token = typeof msg.token === 'string' ? msg.token.trim() : '';
+        if (!token || token.length > 96) {
+          ws.close(1008, 'Invalid session');
+          return;
+        }
+        sessionInfo = await authenticate(token);
+        if (!sessionInfo) {
+          ws.close(1008, 'Invalid session');
+          return;
+        }
+        clearTimeout(authTimer);
+        send({ type: 'authenticated' });
         return;
       }
 
       if (msg.type === 'join') {
+        const requestedRoomId = typeof msg.roomId === 'string' ? msg.roomId.trim() : '';
+        if (!requestedRoomId || requestedRoomId.length > 64) {
+          send({ type: 'error', message: 'Kode meeting tidak valid.' });
+          return;
+        }
+        const meeting = await getMeeting(requestedRoomId);
+        if (!meeting) {
+          send({ type: 'error', message: 'Meeting tidak ditemukan.' });
+          ws.close(1008, 'Meeting not found');
+          return;
+        }
+
         cleanup();
-        joinedRoomId = String(msg.roomId || 'JMT-RAPAT-PARTNER');
-        myPeerId = String(msg.peerId);
+        joinedRoomId = meeting.id;
+        meetingHostUserId = meeting.hostUserId;
+        myPeerId = crypto.randomUUID();
         if (!meetingRooms.has(joinedRoomId)) {
           meetingRooms.set(joinedRoomId, new Map());
         }
@@ -73,25 +136,22 @@ export function attachMeetingWebSocket(httpServer) {
         const participant = {
           ws,
           peerId: myPeerId,
-          name: String(msg.name || 'Peserta Jamtara'),
-          role: String(msg.role || 'PENGACARA'),
-          micOn: Boolean(msg.micOn ?? true),
-          camOn: Boolean(msg.camOn ?? true),
+          userId: sessionInfo.user.id,
+          name: sessionInfo.user.name,
+          role: sessionInfo.user.role,
+          micOn: typeof msg.micOn === 'boolean' ? msg.micOn : true,
+          camOn: typeof msg.camOn === 'boolean' ? msg.camOn : true,
           handRaised: false,
           screenSharing: false,
         };
         room.set(myPeerId, participant);
 
-        // Send existing roster to the new joiner
-        ws.send(
-          JSON.stringify({
-            type: 'joined',
-            roomId: joinedRoomId,
-            participants: getRoomRoster(joinedRoomId),
-          })
-        );
-
-        // Notify existing peers so they can initiate WebRTC offer
+        send({
+          type: 'joined',
+          roomId: joinedRoomId,
+          peerId: myPeerId,
+          participants: getRoomRoster(joinedRoomId),
+        });
         broadcastToRoom(
           joinedRoomId,
           {
@@ -114,17 +174,17 @@ export function attachMeetingWebSocket(httpServer) {
 
       if (!joinedRoomId || !myPeerId) return;
       const room = meetingRooms.get(joinedRoomId);
-      if (!room) return;
+      if (!room || room.get(myPeerId)?.ws !== ws) return;
 
       if (msg.type === 'end-room') {
-        const serialized = JSON.stringify({ type: 'room-ended' });
-        for (const client of room.values()) {
-          if (client.ws.readyState === 1) {
-            client.ws.send(serialized);
-            client.ws.close();
-          }
+        if (
+          sessionInfo.user.role !== 'KEPALA_PENGACARA' &&
+          meetingHostUserId !== sessionInfo.user.id
+        ) {
+          send({ type: 'error', message: 'Hanya host meeting atau Kepala Pengacara yang dapat mengakhiri meeting.' });
+          return;
         }
-        meetingRooms.delete(joinedRoomId);
+        closeMeetingRoom(joinedRoomId);
         return;
       }
 
@@ -143,15 +203,15 @@ export function attachMeetingWebSocket(httpServer) {
         return;
       }
 
-      if (msg.type === 'chat') {
+      if (msg.type === 'chat' && typeof msg.text === 'string') {
         const me = room.get(myPeerId);
         broadcastToRoom(joinedRoomId, {
           type: 'chat',
-          id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          id: `${Date.now()}-${crypto.randomUUID()}`,
           senderId: myPeerId,
-          senderName: me ? me.name : 'Peserta',
-          senderRole: me ? me.role : 'PENGACARA',
-          text: String(msg.text || '').slice(0, 1000),
+          senderName: me.name,
+          senderRole: me.role,
+          text: msg.text.slice(0, 1000),
           timestamp: new Date().toISOString(),
         });
         return;
@@ -162,15 +222,14 @@ export function attachMeetingWebSocket(httpServer) {
         broadcastToRoom(joinedRoomId, {
           type: 'reaction',
           senderId: myPeerId,
-          senderName: me ? me.name : 'Peserta',
-          emoji: String(msg.emoji || '👍'),
+          senderName: me.name,
+          emoji: String(msg.emoji || '👍').slice(0, 8),
         });
         return;
       }
 
-      // Direct WebRTC signaling relay (offer / answer / ice-candidate)
-      if (msg.type === 'signal' && msg.targetPeerId) {
-        const target = room.get(String(msg.targetPeerId));
+      if (msg.type === 'signal' && typeof msg.targetPeerId === 'string' && msg.signal) {
+        const target = room.get(msg.targetPeerId);
         if (target && target.ws.readyState === 1) {
           target.ws.send(
             JSON.stringify({
@@ -181,10 +240,24 @@ export function attachMeetingWebSocket(httpServer) {
           );
         }
       }
+    };
+
+    ws.on('message', (raw) => {
+      void handleMessage(raw).catch((error) => {
+        console.error('[Meeting WebSocket error]', error);
+        ws.close(1011, 'Meeting service error');
+      });
     });
 
-    ws.on('close', cleanup);
-    ws.on('error', cleanup);
+    ws.on('close', () => {
+      clearTimeout(authTimer);
+      cleanup();
+    });
+    ws.on('error', (error) => {
+      clearTimeout(authTimer);
+      console.error('[Meeting WebSocket error]', error);
+      cleanup();
+    });
   });
 
   return wss;

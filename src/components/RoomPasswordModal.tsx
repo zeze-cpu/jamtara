@@ -10,12 +10,6 @@ interface RoomPasswordModalProps {
   onSubmit: (password: string) => void;
 }
 
-const HINT_MAP: Record<string, string> = {
-  'room-101': 'pidana101',
-  'room-102': 'korporasi102',
-  'room-103': 'perdata103',
-};
-
 export const RoomPasswordModal: React.FC<RoomPasswordModalProps> = ({
   room,
   loading,
@@ -89,15 +83,6 @@ export const RoomPasswordModal: React.FC<RoomPasswordModalProps> = ({
                 className="w-full rounded-xl border border-[#D8D1BE] bg-white pl-10 pr-4 py-3 text-sm text-[#0F1F38] focus:outline-none focus:ring-2 focus:ring-[#B48A3E]"
               />
             </div>
-            {HINT_MAP[room.id] && (
-              <button
-                type="button"
-                onClick={() => setPassword(HINT_MAP[room.id])}
-                className="mt-2 text-[11px] font-mono-code text-[#8A6420] hover:underline cursor-pointer"
-              >
-                Isi sandi default demo ({HINT_MAP[room.id]})
-              </button>
-            )}
           </div>
 
           {error && (

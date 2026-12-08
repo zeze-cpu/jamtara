@@ -33,6 +33,14 @@ export class JamtaraStore {
       password: process.env.DB_PASSWORD ?? '',
       database: process.env.DB_NAME || 'jamtara_office',
     };
+    if (
+      process.env.NODE_ENV === 'production' &&
+      (this.dbConfig.user === 'root' || !this.dbConfig.password)
+    ) {
+      throw new Error(
+        'Konfigurasi database produksi wajib memakai pengguna khusus dan DB_PASSWORD yang tidak kosong.'
+      );
+    }
     this.pool = null;
   }
 
@@ -45,9 +53,13 @@ export class JamtaraStore {
       password: this.dbConfig.password,
       multipleStatements: true,
     });
-    const schemaSql = fs.readFileSync(SCHEMA_PATH, 'utf8');
-    await bootstrapConn.query(schemaSql);
-    await bootstrapConn.end();
+    try {
+      const schemaSql = fs.readFileSync(SCHEMA_PATH, 'utf8');
+      await bootstrapConn.query(schemaSql);
+      await this.ensureSchemaMigrations(bootstrapConn);
+    } finally {
+      await bootstrapConn.end();
+    }
 
     this.pool = mysql.createPool({
       ...this.dbConfig,
@@ -60,9 +72,106 @@ export class JamtaraStore {
     await this.seedIfEmpty();
   }
 
+  async ensureSchemaMigrations(connection) {
+    let [sessionExpiryColumns] = await connection.query(
+      "SHOW COLUMNS FROM `user_sessions` LIKE 'expires_at'"
+    );
+    if (sessionExpiryColumns.length === 0) {
+      await connection.query(
+        'ALTER TABLE `user_sessions` ADD COLUMN `expires_at` DATETIME NULL'
+      );
+      [sessionExpiryColumns] = await connection.query(
+        "SHOW COLUMNS FROM `user_sessions` LIKE 'expires_at'"
+      );
+    }
+    await connection.query(
+      'UPDATE `user_sessions` SET `expires_at` = DATE_ADD(NOW(), INTERVAL 12 HOUR) WHERE `expires_at` IS NULL'
+    );
+    if (sessionExpiryColumns[0]?.Null === 'YES') {
+      await connection.query(
+        'ALTER TABLE `user_sessions` MODIFY COLUMN `expires_at` DATETIME NOT NULL'
+      );
+    }
+    const [sessionExpiryIndexes] = await connection.query(
+      "SHOW INDEX FROM `user_sessions` WHERE `Key_name` = 'idx_sessions_expiry'"
+    );
+    if (sessionExpiryIndexes.length === 0) {
+      await connection.query(
+        'ALTER TABLE `user_sessions` ADD KEY `idx_sessions_expiry` (`expires_at`)'
+      );
+    }
+
+    const [meetingHostColumns] = await connection.query(
+      "SHOW COLUMNS FROM `meeting_rooms` LIKE 'host_user_id'"
+    );
+    if (meetingHostColumns.length === 0) {
+      await connection.query(
+        'ALTER TABLE `meeting_rooms` ADD COLUMN `host_user_id` VARCHAR(64) NULL AFTER `host_name`'
+      );
+    }
+    await connection.query(
+      `UPDATE \`meeting_rooms\` m
+       JOIN (
+         SELECT name, MIN(id) AS id
+         FROM \`users\`
+         GROUP BY name
+         HAVING COUNT(*) = 1
+       ) u ON u.name = m.host_name
+       SET m.host_user_id = u.id
+       WHERE m.host_user_id IS NULL`
+    );
+    const [meetingHostIndexes] = await connection.query(
+      "SHOW INDEX FROM `meeting_rooms` WHERE `Key_name` = 'idx_meeting_host_user'"
+    );
+    if (meetingHostIndexes.length === 0) {
+      await connection.query(
+        'ALTER TABLE `meeting_rooms` ADD KEY `idx_meeting_host_user` (`host_user_id`)'
+      );
+    }
+    const [meetingHostConstraints] = await connection.query(
+      `SELECT CONSTRAINT_NAME
+       FROM information_schema.REFERENTIAL_CONSTRAINTS
+       WHERE CONSTRAINT_SCHEMA = DATABASE()
+         AND TABLE_NAME = 'meeting_rooms'
+         AND CONSTRAINT_NAME = 'fk_meeting_host_user'`
+    );
+    if (meetingHostConstraints.length === 0) {
+      await connection.query(
+        `ALTER TABLE \`meeting_rooms\`
+         ADD CONSTRAINT \`fk_meeting_host_user\`
+         FOREIGN KEY (\`host_user_id\`) REFERENCES \`users\` (\`id\`) ON DELETE SET NULL`
+      );
+    }
+  }
+
   async seedIfEmpty() {
     const [rows] = await this.pool.query('SELECT COUNT(*) AS total FROM users');
     if (rows[0].total > 0) return;
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('Pengisian akun demo dinonaktifkan pada mode produksi.');
+    }
+    if (process.env.SEED_DEMO_DATA !== 'true') {
+      throw new Error(
+        'Database belum memiliki pengguna. Untuk data demo lokal, set SEED_DEMO_DATA=true sebelum menjalankan server.'
+      );
+    }
+    const demoPasswords = {
+      head: process.env.DEMO_HEAD_PASSWORD,
+      budi: process.env.DEMO_BUDI_PASSWORD,
+      sari: process.env.DEMO_SARI_PASSWORD,
+      dimas: process.env.DEMO_DIMAS_PASSWORD,
+      room101: process.env.DEMO_ROOM_101_PASSWORD,
+      room102: process.env.DEMO_ROOM_102_PASSWORD,
+      room103: process.env.DEMO_ROOM_103_PASSWORD,
+    };
+    const invalidPasswords = Object.entries(demoPasswords)
+      .filter(([, password]) => typeof password !== 'string' || password.length < 12)
+      .map(([name]) => name);
+    if (invalidPasswords.length > 0) {
+      throw new Error(
+        `Sandi demo lokal belum dikonfigurasi atau terlalu pendek: ${invalidPasswords.join(', ')}. Gunakan minimal 12 karakter.`
+      );
+    }
 
     const users = [
       [
@@ -74,7 +183,7 @@ export class JamtaraStore {
         'NIA-01.0042.PERADI',
         'Direksi & Supervisi Firma',
         null,
-        hashSecret('jamtara-kepala'),
+        hashSecret(demoPasswords.head),
         '#b48a3e',
       ],
       [
@@ -86,7 +195,7 @@ export class JamtaraStore {
         'NIA-14.0819.PERADI',
         'Divisi Pidana & Litigasi',
         'room-101',
-        hashSecret('pengacara123'),
+        hashSecret(demoPasswords.budi),
         '#1e3a5f',
       ],
       [
@@ -98,7 +207,7 @@ export class JamtaraStore {
         'NIA-17.1105.PERADI',
         'Divisi Korporasi & Kontrak',
         'room-102',
-        hashSecret('pengacara123'),
+        hashSecret(demoPasswords.sari),
         '#2c5282',
       ],
       [
@@ -110,7 +219,7 @@ export class JamtaraStore {
         'NIA-20.0341.PERADI',
         'Divisi Perdata & HAKI',
         'room-103',
-        hashSecret('pengacara123'),
+        hashSecret(demoPasswords.dimas),
         '#285e61',
       ],
     ];
@@ -129,7 +238,7 @@ export class JamtaraStore {
         'Divisi Pidana & Litigasi',
         'usr-budi',
         'Penanganan perkara pidana umum/khusus, praperadilan, serta pembelaan di pengadilan negeri.',
-        hashSecret('pidana101'),
+        hashSecret(demoPasswords.room101),
       ],
       [
         'room-102',
@@ -138,7 +247,7 @@ export class JamtaraStore {
         'Divisi Korporasi & Kontrak',
         'usr-sari',
         'Penyusunan kontrak komersial, uji tuntas hukum (legal due diligence), dan sengketa niaga.',
-        hashSecret('korporasi102'),
+        hashSecret(demoPasswords.room102),
       ],
       [
         'room-103',
@@ -147,7 +256,7 @@ export class JamtaraStore {
         'Divisi Perdata & HAKI',
         'usr-dimas',
         'Gugatan wanprestasi, perbuatan melawan hukum, sengketa pertanahan, dan hak kekayaan intelektual.',
-        hashSecret('perdata103'),
+        hashSecret(demoPasswords.room103),
       ],
     ];
 
@@ -317,7 +426,8 @@ export class JamtaraStore {
 
     const token = crypto.randomBytes(24).toString('hex');
     await this.queryWithTimeout(
-      'INSERT INTO user_sessions (token, user_id, unlocked_rooms_json) VALUES (?, ?, ?)',
+      `INSERT INTO user_sessions (token, user_id, unlocked_rooms_json, expires_at)
+       VALUES (?, ?, ?, DATE_ADD(NOW(), INTERVAL 12 HOUR))`,
       [token, user.id, JSON.stringify([])]
     );
 
@@ -333,7 +443,7 @@ export class JamtaraStore {
       `SELECT s.token, s.unlocked_rooms_json, u.*
        FROM user_sessions s
        JOIN users u ON u.id = s.user_id
-       WHERE s.token = ?
+       WHERE s.token = ? AND s.expires_at > NOW()
        LIMIT 1`,
       [token]
     );
@@ -708,6 +818,86 @@ export class JamtaraStore {
     };
   }
 
+  async getCase(caseId) {
+    const [rows] = await this.pool.query('SELECT * FROM legal_cases WHERE id = ? LIMIT 1', [caseId]);
+    const c = rows[0];
+    if (!c) return null;
+    return {
+      id: c.id,
+      roomId: c.room_id,
+      caseNumber: c.case_number,
+      clientName: c.client_name,
+      opposingParty: c.opposing_party,
+      category: c.category,
+      court: c.court,
+      status: c.status,
+      nextHearingDate: c.next_hearing_date,
+      disputeValue: c.dispute_value,
+      summary: c.summary,
+      createdAt: c.created_at,
+      updatedBy: c.updated_by,
+    };
+  }
+
+  async updateCase(sessionInfo, caseId, payload) {
+    const connection = await this.pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      const [caseRows] = await connection.query(
+        'SELECT room_id, case_number FROM legal_cases WHERE id = ? LIMIT 1 FOR UPDATE',
+        [caseId]
+      );
+      if (!caseRows.length) {
+        await connection.rollback();
+        return null;
+      }
+
+      const currentCase = caseRows[0];
+      const caseNumber = String(payload.caseNumber || '').trim();
+      await connection.query(
+        `UPDATE legal_cases
+         SET case_number = ?, client_name = ?, opposing_party = ?, category = ?, court = ?,
+             status = ?, next_hearing_date = ?, dispute_value = ?, summary = ?, updated_by = ?
+         WHERE id = ?`,
+        [
+          caseNumber,
+          String(payload.clientName || '').trim(),
+          String(payload.opposingParty || '').trim() || '-',
+          String(payload.category || '').trim(),
+          String(payload.court || '').trim(),
+          String(payload.status || '').trim(),
+          String(payload.nextHearingDate || '').trim(),
+          String(payload.disputeValue || '').trim() || '-',
+          String(payload.summary || '').trim(),
+          sessionInfo.user.name,
+          caseId,
+        ]
+      );
+      if (currentCase.case_number !== caseNumber) {
+        await connection.query(
+          'UPDATE work_logs SET case_number = ? WHERE room_id = ? AND case_number = ?',
+          [caseNumber, currentCase.room_id, currentCase.case_number]
+        );
+        await connection.query(
+          'UPDATE court_hearings SET case_number = ? WHERE case_id = ?',
+          [caseNumber, caseId]
+        );
+      }
+      await connection.commit();
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
+    return this.getCase(caseId);
+  }
+
+  async deleteCase(caseId) {
+    const [result] = await this.pool.query('DELETE FROM legal_cases WHERE id = ?', [caseId]);
+    return result.affectedRows > 0;
+  }
+
   async getDraftAttachment(draftId) {
     const [rows] = await this.pool.query(
       `SELECT d.room_id, dd.original_file_name, dd.stored_file_name, dd.access_level
@@ -924,7 +1114,7 @@ export class JamtaraStore {
     const id = `log-${crypto.randomUUID().slice(0, 8)}`;
     const caseNumber = String(payload.caseNumber || 'Umum').trim();
     const activity = String(payload.activity || '').trim();
-    const hours = Number(payload.hours) || 1;
+    const hours = payload.hours == null ? 1 : Number(payload.hours);
     const billable = Boolean(payload.billable ?? true);
     const workDate = String(payload.date || new Date().toISOString().slice(0, 10));
 
@@ -1059,16 +1249,132 @@ export class JamtaraStore {
     };
   }
 
+  async getTeamPerformanceReport(start, end) {
+    const datePattern = /^\d{4}-\d{2}-\d{2}$/;
+    const isValidDate = (value) => {
+      if (!datePattern.test(value)) return false;
+      const parsed = new Date(`${value}T00:00:00.000Z`);
+      return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+    };
+    if (!isValidDate(start) || !isValidDate(end) || start > end) {
+      const error = new Error('Rentang tanggal laporan tidak valid.');
+      error.status = 400;
+      throw error;
+    }
+
+    const [rows] = await this.queryWithTimeout(
+      `SELECT u.name AS advocate_name, u.title AS advocate_title,
+        (SELECT COUNT(*) FROM lawyer_rooms r
+          JOIN legal_cases c ON c.room_id = r.id
+          WHERE r.owner_id = u.id
+            AND c.status NOT LIKE '%Selesai%'
+            AND c.status NOT LIKE '%Putusan%') AS active_cases,
+        (SELECT COUNT(*) FROM lawyer_rooms r
+          JOIN legal_cases c ON c.room_id = r.id
+          WHERE r.owner_id = u.id
+            AND (c.status LIKE '%Selesai%' OR c.status LIKE '%Putusan%')) AS completed_cases,
+        (SELECT COUNT(*) FROM lawyer_rooms r
+          JOIN legal_drafts d ON d.room_id = r.id
+          WHERE r.owner_id = u.id
+            AND d.updated_at >= ?
+            AND d.updated_at < DATE_ADD(?, INTERVAL 1 DAY)) AS document_count,
+        (SELECT COUNT(*) FROM lawyer_rooms r
+          JOIN court_hearings h ON h.room_id = r.id
+          WHERE r.owner_id = u.id
+            AND h.hearing_date >= ?
+            AND h.hearing_date <= ?) AS hearing_count,
+        (SELECT COUNT(*) FROM lawyer_rooms r
+          JOIN work_logs w ON w.room_id = r.id
+          WHERE r.owner_id = u.id
+            AND w.work_date >= ?
+            AND w.work_date <= ?) AS work_log_count,
+        (SELECT COALESCE(SUM(w.hours), 0) FROM lawyer_rooms r
+          JOIN work_logs w ON w.room_id = r.id
+          WHERE r.owner_id = u.id
+            AND w.work_date >= ? AND w.work_date <= ?) AS total_hours,
+        (SELECT COALESCE(SUM(w.hours), 0) FROM lawyer_rooms r
+          JOIN work_logs w ON w.room_id = r.id
+          WHERE r.owner_id = u.id AND w.billable = 1
+            AND w.work_date >= ? AND w.work_date <= ?) AS billable_hours,
+        (SELECT COALESCE(SUM(w.hours), 0) FROM lawyer_rooms r
+          JOIN work_logs w ON w.room_id = r.id
+          WHERE r.owner_id = u.id AND w.billable = 0
+            AND w.work_date >= ? AND w.work_date <= ?) AS internal_hours
+       FROM users u
+       WHERE u.role = 'PENGACARA'
+       ORDER BY u.name ASC`,
+      [
+        start, end, start, end, start, end,
+        start, end, start, end, start, end,
+      ]
+    );
+
+    const mappedRows = rows.map((row) => ({
+      advocateName: row.advocate_name,
+      advocateTitle: row.advocate_title,
+      activeCases: Number(row.active_cases),
+      completedCases: Number(row.completed_cases),
+      documentCount: Number(row.document_count),
+      hearingCount: Number(row.hearing_count),
+      workLogCount: Number(row.work_log_count),
+      totalHours: Number(row.total_hours),
+      billableHours: Number(row.billable_hours),
+      internalHours: Number(row.internal_hours),
+    }));
+
+    const totals = mappedRows.reduce(
+      (sum, row) => ({
+        activeCases: sum.activeCases + row.activeCases,
+        completedCases: sum.completedCases + row.completedCases,
+        documentCount: sum.documentCount + row.documentCount,
+        hearingCount: sum.hearingCount + row.hearingCount,
+        workLogCount: sum.workLogCount + row.workLogCount,
+        totalHours: sum.totalHours + row.totalHours,
+        billableHours: sum.billableHours + row.billableHours,
+        internalHours: sum.internalHours + row.internalHours,
+      }),
+      {
+        activeCases: 0,
+        completedCases: 0,
+        documentCount: 0,
+        hearingCount: 0,
+        workLogCount: 0,
+        totalHours: 0,
+        billableHours: 0,
+        internalHours: 0,
+      }
+    );
+
+    return {
+      period: { start, end },
+      rows: mappedRows,
+      totals,
+    };
+  }
+
   async listMeetingRooms() {
     const [rows] = await this.pool.query('SELECT * FROM meeting_rooms ORDER BY created_at DESC');
     return rows.map((m) => ({
       id: m.id,
       title: m.title,
       hostName: m.host_name,
+      hostUserId: m.host_user_id || null,
       category: m.category,
       isConfidential: Boolean(m.is_confidential),
       createdAt: m.created_at,
     }));
+  }
+
+  async getMeetingRoom(id) {
+    const [rows] = await this.pool.query(
+      'SELECT id, host_user_id FROM meeting_rooms WHERE id = ? LIMIT 1',
+      [id]
+    );
+    if (!rows[0]) return null;
+    return {
+      id: rows[0].id,
+      hostUserId: rows[0].host_user_id,
+    };
   }
 
   async createMeetingRoom(sessionInfo, payload) {
@@ -1088,6 +1394,7 @@ export class JamtaraStore {
         id: m.id,
         title: m.title,
         hostName: m.host_name,
+        hostUserId: m.host_user_id || null,
         category: m.category,
         isConfidential: Boolean(m.is_confidential),
         createdAt: m.created_at,
@@ -1099,23 +1406,39 @@ export class JamtaraStore {
     const isConfidential = Boolean(payload.isConfidential ?? true);
 
     await this.pool.query(
-      `INSERT INTO meeting_rooms (id, title, host_name, category, is_confidential)
-       VALUES (?, ?, ?, ?, ?)`,
-      [id, title, sessionInfo.user.name, category, isConfidential ? 1 : 0]
+      `INSERT INTO meeting_rooms (id, title, host_name, host_user_id, category, is_confidential)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [id, title, sessionInfo.user.name, sessionInfo.user.id, category, isConfidential ? 1 : 0]
     );
 
     return {
       id,
       title,
       hostName: sessionInfo.user.name,
+      hostUserId: sessionInfo.user.id,
       category,
       isConfidential,
       createdAt: new Date().toISOString(),
     };
   }
 
-  async deleteMeetingRoom(id) {
+  async deleteMeetingRoom(id, sessionInfo) {
+    const [rooms] = await this.pool.query(
+      'SELECT host_user_id FROM meeting_rooms WHERE id = ? LIMIT 1',
+      [id]
+    );
+    if (!rooms.length) {
+      return { ok: false, status: 404, error: 'Meeting tidak ditemukan.' };
+    }
+    if (
+      sessionInfo.user.role !== 'KEPALA_PENGACARA' &&
+      rooms[0].host_user_id !== sessionInfo.user.id
+    ) {
+      return { ok: false, status: 403, error: 'Hanya host meeting atau Kepala Pengacara yang dapat menghapus meeting.' };
+    }
     const [result] = await this.pool.query('DELETE FROM meeting_rooms WHERE id = ?', [id]);
-    return result.affectedRows > 0;
+    return result.affectedRows > 0
+      ? { ok: true }
+      : { ok: false, status: 404, error: 'Meeting tidak ditemukan.' };
   }
 }

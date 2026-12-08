@@ -6,7 +6,6 @@ import {
   ChartBar,
   Check,
   CheckSquare,
-  FileText,
   Folder,
   House,
   List,
@@ -16,7 +15,7 @@ import {
   X,
 } from '@phosphor-icons/react';
 import type { ActiveTab } from './TopNavbar';
-import type { LegalCase, OfficeNotification, UserProfile } from '../types/office';
+import type { OfficeNotification, UserProfile } from '../types/office';
 import { JamtaraCrest } from './JamtaraCrest';
 import { KeyRound } from 'lucide-react';
 import { api } from '../services/api';
@@ -34,13 +33,9 @@ const formatNotificationDate = (value: string) => {
 
 interface LawyerShellProps {
   user: UserProfile;
-  activeTab: ActiveTab;
   onSelectTab: (tab: ActiveTab) => void;
   onSelectWorkspaceSection?: (section: LawyerWorkspaceSection) => void;
-  cases: LegalCase[];
-  onOpenCaseForm?: () => void;
-  onOpenDocumentForm?: () => void;
-  onOpenHearingForm?: () => void;
+  onOpenCases?: () => void;
   canChangePassword?: boolean;
   onOpenPasswordChange?: () => void;
   onLogout: () => void;
@@ -51,13 +46,9 @@ export type LawyerWorkspaceSection = 'overview' | 'cases' | 'drafts' | 'hearings
 
 export const LawyerShell: React.FC<LawyerShellProps> = ({
   user,
-  activeTab,
   onSelectTab,
   onSelectWorkspaceSection,
-  cases,
-  onOpenCaseForm,
-  onOpenDocumentForm,
-  onOpenHearingForm,
+  onOpenCases,
   canChangePassword = false,
   onOpenPasswordChange,
   onLogout,
@@ -66,7 +57,6 @@ export const LawyerShell: React.FC<LawyerShellProps> = ({
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
-  const [caseListOpen, setCaseListOpen] = useState(cases.length > 0);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [selectedNavigationItem, setSelectedNavigationItem] = useState<string | null>(null);
   const [notifications, setNotifications] = useState<OfficeNotification[]>([]);
@@ -75,10 +65,6 @@ export const LawyerShell: React.FC<LawyerShellProps> = ({
   const [notificationsError, setNotificationsError] = useState('');
   const notificationPopoverRef = useRef<HTMLDivElement>(null);
   const unreadCount = notifications.filter((notification) => !notification.isRead).length;
-
-  useEffect(() => {
-    if (cases.length > 0) setCaseListOpen(true);
-  }, [cases.length]);
 
   const refreshNotifications = async () => {
     setNotificationsLoading(true);
@@ -135,22 +121,17 @@ export const LawyerShell: React.FC<LawyerShellProps> = ({
   const navigation = [
     { label: 'Beranda', icon: House, tab: 'workspace' as ActiveTab, section: 'overview' as LawyerWorkspaceSection },
     { label: 'Perkara Saya', icon: Scales, tab: 'workspace' as ActiveTab, section: 'cases' as LawyerWorkspaceSection },
-    { label: 'Klien & Konsultasi', icon: CheckSquare, tab: 'workspace' as ActiveTab, section: 'cases' as LawyerWorkspaceSection },
     { label: 'Dokumen Hukum', icon: Folder, tab: 'workspace' as ActiveTab, section: 'drafts' as LawyerWorkspaceSection },
     { label: 'Jadwal Sidang', icon: CheckSquare, tab: 'workspace' as ActiveTab, section: 'hearings' as LawyerWorkspaceSection },
     { label: 'Meeting Room', icon: VideoCamera, tab: 'meeting' as ActiveTab, section: undefined },
-    { label: 'Catatan & Tugas', icon: FileText, tab: 'workspace' as ActiveTab, section: 'logs' as LawyerWorkspaceSection },
     { label: 'Laporan Kinerja', icon: ChartBar, tab: 'workspace' as ActiveTab, section: 'logs' as LawyerWorkspaceSection },
   ];
 
   const selectTab = (label: string, tab: ActiveTab, section?: LawyerWorkspaceSection) => {
     setSelectedNavigationItem(label);
     if (label === 'Perkara Saya') {
-      setCaseListOpen(true);
-      onOpenCaseForm?.();
+      onOpenCases?.();
     }
-    if (label === 'Dokumen Hukum') onOpenDocumentForm?.();
-    if (label === 'Jadwal Sidang') onOpenHearingForm?.();
     if (tab === 'workspace' && section && onSelectWorkspaceSection) {
       onSelectWorkspaceSection(section);
     }
@@ -207,58 +188,17 @@ export const LawyerShell: React.FC<LawyerShellProps> = ({
         <nav aria-label="Navigasi ruang advokat" className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-5">
           {navigation.map(({ label, icon: Icon, tab, section }) => {
             const active = selectedNavigationItem === label;
-            const isCasesNavigation = label === 'Perkara Saya';
             return (
-              <div key={label}>
-                <div className="flex items-center gap-1">
-                  <button type="button" onClick={() => selectTab(label, tab, section)} title={sidebarCollapsed ? label : undefined} className={`flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-lg px-3.5 text-left text-sm font-medium transition ${sidebarCollapsed ? 'lg:justify-center lg:px-0' : ''} ${active ? 'bg-[#D4A039] text-[#101A29]' : 'text-white/70 hover:bg-white/[0.06] hover:text-white'}`}>
-                    <Icon size={19} weight={active ? 'fill' : 'regular'} />
-                    <span className={sidebarCollapsed ? 'lg:hidden' : ''}>{label}</span>
-                  </button>
-                  {isCasesNavigation && (
-                    <button
-                      type="button"
-                      aria-label={caseListOpen ? 'Sembunyikan daftar perkara' : 'Tampilkan daftar perkara'}
-                      aria-expanded={caseListOpen}
-                      aria-controls="lawyer-case-submenu"
-                      onClick={() => setCaseListOpen((open) => !open)}
-                      className={`inline-flex h-9 w-8 shrink-0 items-center justify-center rounded-md text-white/40 transition hover:bg-white/[0.06] hover:text-[#E5BD69] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#36B3E5] ${sidebarCollapsed ? 'lg:hidden' : ''}`}
-                    >
-                      <CaretDown size={14} className={`transition-transform duration-200 ${caseListOpen ? 'rotate-180' : ''}`} />
-                    </button>
-                  )}
-                </div>
-                {isCasesNavigation && caseListOpen && !sidebarCollapsed && (
-                  <ul id="lawyer-case-submenu" className="ml-8 mt-1 max-h-48 space-y-1 overflow-y-auto border-l border-white/[0.08] pl-2">
-                    {cases.length === 0 ? (
-                      <li className="px-2 py-2 text-[10px] leading-4 text-white/35">Belum ada perkara tersimpan</li>
-                    ) : cases.map((caseItem) => (
-                      <li key={caseItem.id}>
-                        <button
-                          type="button"
-                          title={`${caseItem.caseNumber} · ${caseItem.clientName}`}
-                          onClick={() => {
-                            setSelectedNavigationItem('Perkara Saya');
-                            onSelectWorkspaceSection?.('cases');
-                            if (activeTab !== 'workspace') onSelectTab('workspace');
-                            setMobileNavOpen(false);
-                            window.requestAnimationFrame(() => {
-                              document.getElementById(`legal-case-${caseItem.id}`)?.scrollIntoView({
-                                behavior: 'smooth',
-                                block: 'center',
-                              });
-                            });
-                          }}
-                          className="block w-full rounded-md px-2 py-2 text-left transition hover:bg-white/[0.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#36B3E5]"
-                        >
-                          <span className="block truncate font-mono-code text-[10px] text-[#E5BD69]">{caseItem.caseNumber}</span>
-                          <span className="mt-0.5 block truncate text-[10px] text-white/55">{caseItem.clientName}</span>
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
+              <button
+                key={label}
+                type="button"
+                onClick={() => selectTab(label, tab, section)}
+                title={sidebarCollapsed ? label : undefined}
+                className={`flex min-h-11 w-full min-w-0 items-center gap-3 rounded-lg px-3.5 text-left text-sm font-medium transition ${sidebarCollapsed ? 'lg:justify-center lg:px-0' : ''} ${active ? 'bg-[#D4A039] text-[#101A29]' : 'text-white/70 hover:bg-white/[0.06] hover:text-white'}`}
+              >
+                <Icon size={19} weight={active ? 'fill' : 'regular'} />
+                <span className={sidebarCollapsed ? 'lg:hidden' : ''}>{label}</span>
+              </button>
             );
           })}
         </nav>
@@ -302,7 +242,7 @@ export const LawyerShell: React.FC<LawyerShellProps> = ({
               else setMobileNavOpen(true);
             }} aria-label="Buka atau ciutkan navigasi" className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-white/75 hover:bg-white/[0.07]"><List size={22} /></button>
             <span className="hidden h-6 w-px bg-white/10 sm:block" />
-            <h2 className="truncate text-sm font-semibold sm:text-base">Beranda</h2>
+            <h2 className="truncate text-sm font-semibold sm:text-base">{selectedNavigationItem ?? 'Beranda'}</h2>
           </div>
           <div className="flex items-center gap-3">
             <div ref={notificationPopoverRef} className="relative">
@@ -409,7 +349,6 @@ export const LawyerShell: React.FC<LawyerShellProps> = ({
               <Power size={26} weight="duotone" />
             </div>
             <p className="mt-5 text-[10px] font-bold uppercase tracking-[0.2em] text-[#E5BD69]">Kantor Hukum Jamtara</p>
-            <h2 id="lawyer-logout-confirm-title" className="mt-2 font-serif-legal text-2xl font-semibold text-white">Konfirmasi Keluar</h2>
             <p id="lawyer-logout-confirm-description" className="mt-3 text-sm leading-6 text-white/65">Apakah Anda yakin ingin keluar dari sistem? Sesi Anda akan diakhiri.</p>
             <div className="mt-7 flex flex-col-reverse gap-3 sm:flex-row">
               <button

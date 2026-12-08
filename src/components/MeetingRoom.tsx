@@ -19,6 +19,7 @@ import {
 import type { MeetingRoomMeta, UserProfile } from '../types/office';
 import type { ActiveTab } from './TopNavbar';
 import { HeadLawyerShell } from './HeadLawyerShell';
+import { getStoredToken } from '../services/api';
 
 interface MeetingRoomProps {
   user: UserProfile;
@@ -220,6 +221,7 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
   const wsRef = useRef<WebSocket | null>(null);
   const peersRef = useRef<Map<string, RTCPeerConnection>>(new Map());
   const myPeerIdRef = useRef<string>(`peer-${Math.random().toString(36).slice(2, 10)}`);
+  const hasExitedMeetingRef = useRef(false);
 
   const [remotePeers, setRemotePeers] = useState<RemoteParticipant[]>([]);
   const [chatMessages, setChatMessages] = useState<ChatItem[]>([
@@ -233,6 +235,8 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
     },
   ]);
   const [chatInput, setChatInput] = useState('');
+  const canEndMeeting =
+    user.role === 'KEPALA_PENGACARA' || selectedMeeting?.hostUserId === user.id;
 
   // Update screen preview element
   useEffect(() => {
@@ -362,6 +366,7 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
   const joinMeeting = async () => {
     const meetingToJoin = selectedMeeting;
     if (!meetingToJoin) return;
+    hasExitedMeetingRef.current = false;
     await initMedia(camOn, micOn);
     setChatMessages([
       {
@@ -379,24 +384,48 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const wsUrl = `${protocol}//${window.location.host}/ws`;
     const ws = new WebSocket(wsUrl);
+    let hasJoined = false;
     wsRef.current = ws;
 
     ws.onopen = () => {
+      const token = getStoredToken();
+      if (!token) {
+        setMediaNotice('Sesi login tidak tersedia. Silakan masuk kembali.');
+        ws.close(1008, 'Missing session');
+        return;
+      }
       ws.send(
         JSON.stringify({
-          type: 'join',
-          roomId: meetingToJoin.id,
-          peerId: myPeerIdRef.current,
-          name: user.name,
-          role: user.role,
-          micOn,
-          camOn,
+          type: 'authenticate',
+          token,
         })
       );
     };
 
     ws.onmessage = async (event) => {
       const msg = JSON.parse(event.data);
+
+      if (msg.type === 'authenticated') {
+        ws.send(
+          JSON.stringify({
+            type: 'join',
+            roomId: meetingToJoin.id,
+            micOn,
+            camOn,
+          })
+        );
+        return;
+      }
+
+      if (msg.type === 'error') {
+        setMediaNotice(String(msg.message || 'Koneksi meeting gagal.'));
+        return;
+      }
+
+      if (msg.type === 'joined') {
+        if (typeof msg.peerId === 'string') myPeerIdRef.current = msg.peerId;
+        hasJoined = true;
+      }
 
       if (msg.type === 'joined' || msg.type === 'roster-update' || msg.type === 'peer-left') {
         const others = (msg.participants as RemoteParticipant[]).filter(
@@ -476,37 +505,25 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
       }
 
       if (msg.type === 'room-ended') {
-        wsRef.current?.close();
-        wsRef.current = null;
-        peersRef.current.forEach((pc) => pc.close());
-        peersRef.current.clear();
-        setRemotePeers([]);
+        leaveMeeting();
+      }
+    };
+
+    ws.onclose = () => {
+      if (!hasJoined) {
         stopAllMedia();
         setInCall(false);
-        setSelectedMeeting(null);
-        onExitToOffice();
       }
+    };
+
+    ws.onerror = () => {
+      setMediaNotice('Koneksi meeting gagal. Periksa jaringan dan coba kembali.');
     };
   };
 
-  const finishMeeting = async () => {
-    const meetingId = selectedMeeting?.id;
-    setSelectedMeeting(null);
-    onExitToOffice();
-    if (meetingId) {
-      try {
-        await onEndMeeting(meetingId);
-      } catch (error) {
-        console.error('Gagal menghapus room meeting:', error);
-      }
-    }
-  };
-
-  const endMeeting = async () => {
-    const socket = wsRef.current;
-    if (socket?.readyState === WebSocket.OPEN) {
-      socket.send(JSON.stringify({ type: 'end-room' }));
-    }
+  const leaveMeeting = () => {
+    if (hasExitedMeetingRef.current) return;
+    hasExitedMeetingRef.current = true;
     wsRef.current?.close();
     wsRef.current = null;
     peersRef.current.forEach((pc) => pc.close());
@@ -515,8 +532,25 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
     stopAllMedia();
     setInCall(false);
     setHandRaised(false);
-    await finishMeeting();
-    setShowEndConfirm(false);
+    setSelectedMeeting(null);
+    onExitToOffice();
+  };
+
+  const endMeeting = async () => {
+    const meetingId = selectedMeeting?.id;
+    if (!meetingId) return;
+    if (!canEndMeeting) {
+      leaveMeeting();
+      setShowEndConfirm(false);
+      return;
+    }
+    try {
+      await onEndMeeting(meetingId);
+      leaveMeeting();
+    } catch (error) {
+      setMediaNotice(error instanceof Error ? error.message : 'Meeting gagal diakhiri.');
+      setShowEndConfirm(false);
+    }
   };
 
   const toggleMic = () => {
@@ -746,7 +780,7 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
               )}
               <button
                 type="button"
-                onClick={() => void finishMeeting()}
+                onClick={leaveMeeting}
                 className="w-full rounded-lg border border-white/[0.12] py-2.5 text-xs font-medium text-white/55 transition hover:bg-white/[0.05] hover:text-white"
               >
                 Kembali ke Denah Kantor
@@ -1141,7 +1175,7 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
           className="inline-flex items-center gap-2 rounded-lg bg-[#9E1B1E] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#B72A2E]"
         >
           <PhoneOff className="w-4 h-4" />
-          Akhiri Room
+          {canEndMeeting ? 'Akhiri Room' : 'Tinggalkan Room'}
         </button>
       </div>
       {showEndConfirm && (
@@ -1172,8 +1206,14 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
                 <PhoneOff size={31} />
               </div>
               <p className="mt-5 text-[10px] font-bold uppercase tracking-[0.22em] text-[#E5BD69]">Konfirmasi rapat</p>
-              <h2 id="end-meeting-title" className="mt-2 font-serif-legal text-[24px] font-semibold leading-tight tracking-[-0.02em] text-white sm:text-[27px]">Akhiri room rapat?</h2>
-              <p id="end-meeting-description" className="mx-auto mt-3 max-w-[42ch] text-sm leading-6 text-white/60">Semua peserta akan dikeluarkan dan room ini dihapus. Tindakan ini tidak dapat dibatalkan.</p>
+              <h2 id="end-meeting-title" className="mt-2 font-serif-legal text-[24px] font-semibold leading-tight tracking-[-0.02em] text-white sm:text-[27px]">
+                {canEndMeeting ? 'Akhiri room rapat?' : 'Tinggalkan room rapat?'}
+              </h2>
+              <p id="end-meeting-description" className="mx-auto mt-3 max-w-[42ch] text-sm leading-6 text-white/60">
+                {canEndMeeting
+                  ? 'Semua peserta akan dikeluarkan dan room ini dihapus. Tindakan ini tidak dapat dibatalkan.'
+                  : 'Anda akan keluar dari rapat. Room dan peserta lain tetap aktif.'}
+              </p>
               <div className="mx-auto mt-7 flex max-w-[380px] flex-col-reverse gap-3 sm:flex-row sm:justify-center">
                 <button
                   type="button"
@@ -1187,7 +1227,7 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
                   onClick={() => void endMeeting()}
                   className="min-h-12 flex-1 rounded-xl bg-[#9E1B1E] px-5 text-sm font-bold text-white shadow-[0_8px_24px_rgba(158,27,30,0.25)] transition hover:bg-[#B72A2E] hover:shadow-[0_10px_28px_rgba(158,27,30,0.34)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F0C978]"
                 >
-                  Ya, akhiri room
+                  {canEndMeeting ? 'Ya, akhiri room' : 'Ya, tinggalkan room'}
                 </button>
               </div>
             </div>

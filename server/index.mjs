@@ -6,7 +6,11 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import cors from 'cors';
 import { DOCUMENT_UPLOAD_DIR, JamtaraStore } from './store.mjs';
-import { attachMeetingWebSocket, getMeetingParticipantCount } from './ws-meeting.mjs';
+import {
+  attachMeetingWebSocket,
+  closeMeetingRoom,
+  getMeetingParticipantCount,
+} from './ws-meeting.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 4000);
@@ -14,7 +18,17 @@ const PORT = Number(process.env.PORT || 4000);
 const app = express();
 const store = new JamtaraStore();
 
-app.use(cors());
+const allowedOrigins = new Set(
+  (process.env.CORS_ORIGIN || '')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean)
+);
+app.use(cors({
+  origin(origin, callback) {
+    callback(null, !origin || allowedOrigins.has(origin));
+  },
+}));
 app.use(express.json({ limit: '2mb' }));
 
 async function requireAuth(req, res, next) {
@@ -148,9 +162,81 @@ app.post('/api/rooms/:roomId/cases', requireAuth, async (req, res, next) => {
 
 app.patch('/api/cases/:caseId', requireAuth, async (req, res, next) => {
   try {
-    const updated = await store.updateCaseStatus(req.params.caseId, req.body?.status);
+    const caseItem = await store.getCase(req.params.caseId);
+    if (!caseItem) return res.status(404).json({ error: 'Perkara tidak ditemukan.' });
+    if (!store.hasRoomAccess(req.sessionInfo, caseItem.roomId)) {
+      return res.status(403).json({ error: 'Akses ruang kerja belum dibuka.' });
+    }
+
+    const status = typeof req.body?.status === 'string' ? req.body.status.trim() : '';
+    const allowedStatuses = new Set([
+      'Konsultasi Awal',
+      'Pengumpulan Bukti',
+      'Mediasi',
+      'Sidang Pembuktian',
+      'Finalisasi Kontrak',
+      'Putusan / Selesai',
+    ]);
+    if (!allowedStatuses.has(status)) {
+      return res.status(400).json({ error: 'Status perkara tidak valid.' });
+    }
+
+    const updated = await store.updateCaseStatus(req.params.caseId, status);
     if (!updated) return res.status(404).json({ error: 'Perkara tidak ditemukan.' });
     res.json({ caseItem: updated });
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.put('/api/cases/:caseId', requireAuth, async (req, res, next) => {
+  try {
+    const caseItem = await store.getCase(req.params.caseId);
+    if (!caseItem) return res.status(404).json({ error: 'Perkara tidak ditemukan.' });
+    if (!store.hasRoomAccess(req.sessionInfo, caseItem.roomId)) {
+      return res.status(403).json({ error: 'Akses ruang kerja belum dibuka.' });
+    }
+
+    const payload = req.body || {};
+    if (!String(payload.caseNumber || '').trim() || !String(payload.clientName || '').trim()) {
+      return res.status(400).json({ error: 'Nomor perkara dan nama klien wajib diisi.' });
+    }
+    const fieldLimits = [
+      ['caseNumber', 120, 'Nomor perkara'],
+      ['clientName', 180, 'Nama klien'],
+      ['opposingParty', 180, 'Pihak lawan'],
+      ['category', 120, 'Jenis perkara'],
+      ['court', 150, 'Pengadilan'],
+      ['status', 80, 'Status perkara'],
+      ['nextHearingDate', 32, 'Tanggal sidang'],
+      ['disputeValue', 80, 'Nilai sengketa'],
+      ['summary', 1000, 'Uraian perkara'],
+    ];
+    for (const [field, maxLength, label] of fieldLimits) {
+      if (String(payload[field] || '').length > maxLength) {
+        return res.status(400).json({ error: `${label} maksimal ${maxLength} karakter.` });
+      }
+    }
+
+    const updated = await store.updateCase(req.sessionInfo, req.params.caseId, payload);
+    if (!updated) return res.status(404).json({ error: 'Perkara tidak ditemukan.' });
+    res.json({ caseItem: updated });
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.delete('/api/cases/:caseId', requireAuth, async (req, res, next) => {
+  try {
+    const caseItem = await store.getCase(req.params.caseId);
+    if (!caseItem) return res.status(404).json({ error: 'Perkara tidak ditemukan.' });
+    if (!store.hasRoomAccess(req.sessionInfo, caseItem.roomId)) {
+      return res.status(403).json({ error: 'Akses ruang kerja belum dibuka.' });
+    }
+
+    const deleted = await store.deleteCase(req.params.caseId);
+    if (!deleted) return res.status(404).json({ error: 'Perkara tidak ditemukan.' });
+    res.json({ ok: true });
   } catch (err) {
     next(err);
   }
@@ -321,10 +407,43 @@ app.post('/api/rooms/:roomId/logs', requireAuth, async (req, res, next) => {
     if (!store.hasRoomAccess(req.sessionInfo, roomId)) {
       return res.status(403).json({ error: 'Akses ruang kerja belum dibuka.' });
     }
-    if (!req.body?.activity) {
-      return res.status(400).json({ error: 'Uraian aktivitas kerja wajib diisi.' });
+    const payload = req.body || {};
+    const activity = typeof payload.activity === 'string' ? payload.activity.trim() : '';
+    const caseNumber = typeof payload.caseNumber === 'string'
+      ? payload.caseNumber.trim()
+      : 'Umum';
+    const hours = payload.hours == null ? 1 : Number(payload.hours);
+    const workDate = payload.date == null
+      ? ''
+      : typeof payload.date === 'string'
+        ? payload.date.trim()
+        : 'invalid';
+    const parsedDate = new Date(`${workDate}T00:00:00Z`);
+    const validDate = !workDate || (
+      /^\d{4}-\d{2}-\d{2}$/.test(workDate) &&
+      !Number.isNaN(parsedDate.getTime()) &&
+      parsedDate.toISOString().slice(0, 10) === workDate
+    );
+
+    if (!activity || activity.length > 2000 || caseNumber.length > 120) {
+      return res.status(400).json({ error: 'Uraian wajib diisi dan nomor perkara maksimal 120 karakter.' });
     }
-    const created = await store.addWorkLog(req.sessionInfo, roomId, req.body);
+    if (!Number.isFinite(hours) || hours < 0.5 || hours > 24) {
+      return res.status(400).json({ error: 'Jam kerja harus antara 0,5 dan 24 jam.' });
+    }
+    if (typeof payload.billable !== 'undefined' && typeof payload.billable !== 'boolean') {
+      return res.status(400).json({ error: 'Jenis jam kerja tidak valid.' });
+    }
+    if (!validDate) {
+      return res.status(400).json({ error: 'Tanggal log kerja tidak valid.' });
+    }
+    const created = await store.addWorkLog(req.sessionInfo, roomId, {
+      ...payload,
+      activity,
+      caseNumber,
+      hours,
+      date: workDate || undefined,
+    });
     res.status(201).json({ log: created });
   } catch (err) {
     next(err);
@@ -399,6 +518,22 @@ app.get('/api/head/overview', requireAuth, async (req, res, next) => {
   }
 });
 
+app.get('/api/head/performance-report', requireAuth, async (req, res, next) => {
+  try {
+    if (req.sessionInfo.user.role !== 'KEPALA_PENGACARA') {
+      return res.status(403).json({ error: 'Hanya Kepala Pengacara yang dapat mengakses laporan agregat tim.' });
+    }
+    const { start, end } = req.query;
+    const report = await store.getTeamPerformanceReport(String(start || ''), String(end || ''));
+    res.json({ report });
+  } catch (err) {
+    if (err?.status === 400) {
+      return res.status(400).json({ error: err.message });
+    }
+    next(err);
+  }
+});
+
 app.get('/api/notifications', requireAuth, async (req, res, next) => {
   try {
     const notifications = await store.listNotifications(req.sessionInfo.user.id);
@@ -459,7 +594,11 @@ app.post('/api/meetings', requireAuth, async (req, res, next) => {
 
 app.delete('/api/meetings/:meetingId', requireAuth, async (req, res, next) => {
   try {
-    await store.deleteMeetingRoom(req.params.meetingId);
+    const result = await store.deleteMeetingRoom(req.params.meetingId, req.sessionInfo);
+    if (!result.ok) {
+      return res.status(result.status).json({ error: result.error });
+    }
+    closeMeetingRoom(req.params.meetingId);
     res.json({ ok: true });
   } catch (err) {
     next(err);
@@ -495,7 +634,10 @@ if (fs.existsSync(distDir)) {
 
 await store.init();
 const server = http.createServer(app);
-attachMeetingWebSocket(server);
+attachMeetingWebSocket(server, {
+  authenticate: (token) => store.getSession(token),
+  getMeeting: (meetingId) => store.getMeetingRoom(meetingId),
+});
 
 server.listen(PORT, () => {
   console.log(`[Jamtara Office API & Meeting WS] running on http://localhost:${PORT} (MySQL: jamtara_office)`);

@@ -5,26 +5,32 @@ Aplikasi office terpadu untuk **Kantor Hukum Jamtara** yang menyediakan ruang ke
 ## Struktur Proyek
 
 ```text
-jamtara/
+jamtara-2/
+├── database/
+│   └── jamtara_office.sql  # Skema MySQL/MariaDB
+├── public/
+│   └── jamtara-law-library-illustration.jpg
 ├── server/
-│   ├── index.mjs          # Server Express HTTP API + WebSocket Meeting Signaling
-│   ├── store.mjs          # Penyimpanan data firma, verifikasi sandi ruangan & bypass Kepala Pengacara
-│   └── ws-meeting.mjs     # WebSocket handler Room Meeting (peserta, chat, reaksi, sinyal WebRTC)
+│   ├── index.mjs          # Express API dan konfigurasi server
+│   ├── store.mjs          # Akses data MySQL, autentikasi, dan migrasi ringan
+│   └── ws-meeting.mjs     # Signaling WebSocket meeting
 ├── src/
 │   ├── components/
-│   │   ├── LoginPortal.tsx       # Portal login akun Advokat & Kepala Pengacara
-│   │   ├── TopNavbar.tsx         # Navigasi utama kantor hukum
-│   │   ├── OfficeDirectory.tsx   # Denah ruang kerja pengacara & daftar room meeting
-│   │   ├── RoomPasswordModal.tsx # Verifikasi sandi masuk ruang kerja pengacara
-│   │   ├── LawyerWorkspace.tsx   # Form kerja pengacara (Perkara, Berkas Hukum, Log Jam Kerja)
-│   │   ├── HeadLawyerPanel.tsx   # Dasbor supervisi Kepala Pengacara
-│   │   └── MeetingRoom.tsx       # Ruang rapat virtual ala Zoom (video, mic, share screen, chat)
-│   ├── data/
-│   │   └── legalTemplates.ts     # Kategori hukum & template berkas hukum Indonesia
-│   ├── services/
-│   │   └── api.ts                # Klien REST API terautentikasi
-│   ├── types/
-│   │   └── office.ts             # Definisi tipe TypeScript
+│   │   ├── HeadLawyerPanel.tsx
+│   │   ├── HeadLawyerShell.tsx
+│   │   ├── JamtaraCrest.tsx
+│   │   ├── LandingPage.tsx
+│   │   ├── LawyerShell.tsx
+│   │   ├── LawyerWorkspace.tsx
+│   │   ├── LoginPortal.tsx
+│   │   ├── MeetingRoom.tsx
+│   │   ├── OfficeDirectory.tsx
+│   │   ├── Reveal.tsx
+│   │   ├── RoomPasswordModal.tsx
+│   │   └── TopNavbar.tsx
+│   ├── data/legalTemplates.ts
+│   ├── services/api.ts
+│   ├── types/office.ts
 │   ├── App.tsx
 │   ├── index.css
 │   └── main.tsx
@@ -45,11 +51,17 @@ npm run build
 npm start
 ```
 
-## Akun & Sandi Ruang Kerja Default
+## Pengguna dan konfigurasi
 
-| Peran | Username | Kata Sandi Akun | Sandi Ruang Kerja |
-| --- | --- | --- | --- |
-| **Kepala Pengacara** | `hendra.wijaya` | `jamtara-kepala` | **Tanpa sandi** (akses langsung semua ruang) |
-| Pengacara R-101 | `budi.santoso` | `pengacara123` | `pidana101` |
-| Pengacara R-102 | `sari.kusuma` | `pengacara123` | `korporasi102` |
-| Pengacara R-103 | `dimas.pratama` | `pengacara123` | `perdata103` |
+Tidak ada kredensial bawaan yang dipublikasikan. Untuk database demo lokal yang masih kosong:
+
+1. Atur `SEED_DEMO_DATA=true` dan tujuh variabel sandi berikut di terminal aktif. Setiap sandi harus minimal 12 karakter:
+   `DEMO_HEAD_PASSWORD`, `DEMO_BUDI_PASSWORD`, `DEMO_SARI_PASSWORD`, `DEMO_DIMAS_PASSWORD`,
+   `DEMO_ROOM_101_PASSWORD`, `DEMO_ROOM_102_PASSWORD`, dan `DEMO_ROOM_103_PASSWORD`.
+2. Jalankan `npm run dev`. Seeder demo hanya aktif jika flag tersebut diberikan dan server bukan dalam mode produksi.
+
+Database yang sudah berisi pengguna tidak di-seed ulang. Jika database kosong tanpa konfigurasi demo, server berhenti dengan pesan yang menjelaskan penyebabnya.
+
+Untuk produksi, atur `NODE_ENV=production`, gunakan pengguna database khusus (bukan `root`) dengan `DB_PASSWORD`, dan isi `DB_HOST`, `DB_PORT`, serta `DB_NAME`. Jika frontend dan API memakai origin berbeda, atur `CORS_ORIGIN` ke daftar origin frontend yang diizinkan, dipisahkan koma.
+
+Saat startup, server memastikan tabel tersedia dan menambahkan kolom sesi/host meeting yang belum ada. Sesi login berlaku 12 jam.

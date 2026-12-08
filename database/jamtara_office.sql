@@ -132,10 +132,13 @@ CREATE TABLE IF NOT EXISTS `meeting_rooms` (
   `id` VARCHAR(64) NOT NULL,
   `title` VARCHAR(200) NOT NULL,
   `host_name` VARCHAR(160) NOT NULL,
+  `host_user_id` VARCHAR(64) NULL,
   `category` VARCHAR(100) NOT NULL,
   `is_confidential` TINYINT(1) NOT NULL DEFAULT 1,
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  KEY `idx_meeting_host_user` (`host_user_id`),
+  CONSTRAINT `fk_meeting_host_user` FOREIGN KEY (`host_user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `user_sessions` (
@@ -143,8 +146,10 @@ CREATE TABLE IF NOT EXISTS `user_sessions` (
   `user_id` VARCHAR(64) NOT NULL,
   `unlocked_rooms_json` TEXT NOT NULL,
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `expires_at` DATETIME NOT NULL,
   PRIMARY KEY (`token`),
   KEY `idx_sessions_user` (`user_id`),
+  KEY `idx_sessions_expiry` (`expires_at`),
   CONSTRAINT `fk_sessions_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

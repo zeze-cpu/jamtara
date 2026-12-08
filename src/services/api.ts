@@ -7,6 +7,7 @@ import type {
   MeetingRoomMeta,
   OfficeNotification,
   RoomWorkspace,
+  TeamPerformanceReport,
   UserProfile,
   WorkLog,
 } from '../types/office';
@@ -113,6 +114,17 @@ export const api = {
       body: JSON.stringify({ status }),
     });
   },
+  updateCase(caseId: string, payload: Partial<LegalCase>) {
+    return request<{ caseItem: LegalCase }>(`/api/cases/${encodeURIComponent(caseId)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+  deleteCase(caseId: string) {
+    return request<{ ok: boolean }>(`/api/cases/${encodeURIComponent(caseId)}`, {
+      method: 'DELETE',
+    });
+  },
   createDraft(
     roomId: string,
     payload: Partial<LegalDraft> & { submitForReview?: boolean }
@@ -176,6 +188,10 @@ export const api = {
   },
   getHeadOverview() {
     return request<{ overview: HeadOverview }>('/api/head/overview');
+  },
+  getTeamPerformanceReport(start: string, end: string) {
+    const params = new URLSearchParams({ start, end });
+    return request<{ report: TeamPerformanceReport }>(`/api/head/performance-report?${params.toString()}`);
   },
   getNotifications() {
     return request<{ notifications: OfficeNotification[] }>('/api/notifications');

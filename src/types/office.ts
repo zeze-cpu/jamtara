@@ -141,10 +141,40 @@ export interface HeadOverview {
   >;
 }
 
+export interface TeamPerformanceReport {
+  period: {
+    start: string;
+    end: string;
+  };
+  rows: Array<{
+    advocateName: string;
+    advocateTitle: string;
+    activeCases: number;
+    completedCases: number;
+    documentCount: number;
+    hearingCount: number;
+    workLogCount: number;
+    totalHours: number;
+    billableHours: number;
+    internalHours: number;
+  }>;
+  totals: {
+    activeCases: number;
+    completedCases: number;
+    documentCount: number;
+    hearingCount: number;
+    workLogCount: number;
+    totalHours: number;
+    billableHours: number;
+    internalHours: number;
+  };
+}
+
 export interface MeetingRoomMeta {
   id: string;
   title: string;
   hostName: string;
+  hostUserId: string | null;
   category: string;
   isConfidential: boolean;
   createdAt: string;

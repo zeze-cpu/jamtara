@@ -31,23 +31,23 @@ export const DOC_TYPES = [
 
 export const DRAFT_TEMPLATES: Record<string, { legalBasis: string; content: string }> = {
   'Surat Kuasa Khusus': {
-    legalBasis: 'Pasal 123 HIR / Pasal 147 R.Bg & UU No. 18 Tahun 2003 tentang Advokat',
+    legalBasis: '[Wajib diverifikasi]: dasar kewenangan advokat, aturan tata cara, dan ketentuan penerbitan surat kuasa khusus yang berlaku.',
     content:
-      'Yang bertanda tangan di bawah ini memberikan kuasa khusus kepada Advokat pada Kantor Hukum Jamtara untuk mewakili dan membela kepentingan hukum Pemberi Kuasa di hadapan Pengadilan maupun instansi terkait, mengajukan gugatan/jawaban, bukti, saksi, serta menempuh upaya hukum yang sah.',
+      'Yang bertanda tangan di bawah ini memberikan kuasa khusus kepada Advokat pada Kantor Hukum Jamtara untuk mewakili dan membela kepentingan hukum Pemberi Kuasa sesuai lingkup perkara yang terverifikasi.\n\nPERBUATAN KUASA YANG DIBERIKAN:\n[Uraikan kewenangan secara spesifik: mengajukan/menjawab, menerima panggilan, mengajukan bukti, menjalankan upaya hukum, dan lain-lain yang memang berlaku].\n\nBATASAN DAN KETERANGAN TAMBAHAN:\n[Cantumkan tanggal mulai berlakunya, batas kewenangan, dan fakta yang telah dikonfirmasi klien].',
   },
   Somasi: {
-    legalBasis: 'Pasal 1238 & Pasal 1243 KUHPerdata',
+    legalBasis: '[Wajib diverifikasi]: dasar hukum atas cidera janji atau tunggakan yang relevan, beserta ketentuan pemberitahuan dan tenggat yang berlaku.',
     content:
-      'Dengan ini kami bertindak selaku Kuasa Hukum Klien menyampaikan Teguran Hukum (Somasi) agar Pihak Penerima Somasi segera memenuhi kewajiban kontraktualnya dalam jangka waktu 7 (tujuh) hari kalender sejak diterimanya surat ini, sebelum kami menempuh jalur hukum perdata maupun pidana.',
+      'Dengan ini kami bertindak selaku Kuasa Hukum Klien menyampaikan teguran hukum atas fakta dan kewajiban yang telah dikonfirmasi.\n\nURAIAN PERISTIWA:\n[Ringkas hubungan hukum, perjanjian/dokumen, tanggal, dan kejadian wanprestasi yang dapat dibuktikan].\n\nTUNTUTAN:\n[Uraikan permintaan konkret, jumlah/tanggal/tagihan jika ada, dan tenggat pemenuhan yang diperiksa].\n\nALAT BUKTI YANG DINYATAKAN:\n[Daftar bukti yang telah diperoleh dan diverifikasi].',
   },
   'Surat Gugatan': {
-    legalBasis: 'Pasal 1365 KUHPerdata / Pasal 1243 KUHPerdata & Pasal 118 HIR',
+    legalBasis: '[Wajib diverifikasi]: dasar kewenangan mengadili, dasar tuntutan, syarat formal gugatan, dan ketentuan biaya perkara yang berlaku.',
     content:
-      'POSITA: Menguraikan hubungan hukum antara Penggugat dan Tergugat serta bentuk cidera janji/perbuatan melawan hukum yang menimbulkan kerugian materiil dan immateriil.\n\nPETITUM: Mengabulkan gugatan Penggugat untuk seluruhnya dan menghukum Tergugat membayar ganti kerugian beserta biaya perkara.',
+      'POSITA:\n[Uraikan hanya fakta yang telah dikonfirmasi: hubungan para pihak, peristiwa, kronologi, kerugian, dan bukti pendukung].\n\nDASAR PEMOHONAN:\n[Isi ketentuan hukum yang relevan setelah diverifikasi oleh pengacara; jangan mengacu pada sumber yang belum diperiksa].\n\nPETITUM:\n[Susun permohonan konkret dan proporsional berdasarkan bukti serta kewenangan pengadilan].',
   },
   'Legal Opinion': {
-    legalBasis: 'UU Perseroan Terbatas No. 40 Tahun 2007 & KUHPerdata',
+    legalBasis: '[Wajib diverifikasi]: peraturan perundang-undangan, putusan, dan sumber hukum lain yang masih berlaku dan relevan.',
     content:
-      '1. DUDUK PERKARA: Ringkasan fakta hukum dan dokumen yang diperiksa.\n2. ISU HUKUM: Pertanyaan hukum utama klien.\n3. ANALISIS HUKUM: Telaah peraturan perundang-undangan dan yurisprudensi.\n4. KESIMPULAN & REKOMENDASI: Langkah mitigasi risiko hukum bagi klien.',
+      '1. DUDUK PERKARA:\n[Ringkas fakta dan dokumen yang benar-benar telah diperiksa].\n\n2. ISU HUKUM:\n[Nyatakan pertanyaan hukum yang perlu dijawab].\n\n3. ANALISIS HUKUM:\n[Uraikan sumber yang telah diverifikasi, penerapannya, dan informasi yang masih perlu dikonfirmasi].\n\n4. KESIMPULAN DAN REKOMENDASI:\n[Berikan kesimpulan terbatas pada fakta dan hukum yang diperiksa; cantumkan langkah mitigasi].',
   },
 };
