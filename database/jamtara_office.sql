@@ -141,6 +141,7 @@ CREATE TABLE IF NOT EXISTS `meeting_rooms` (
   CONSTRAINT `fk_meeting_host_user` FOREIGN KEY (`host_user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+
 CREATE TABLE IF NOT EXISTS `user_sessions` (
   `token` VARCHAR(96) NOT NULL,
   `user_id` VARCHAR(64) NOT NULL,
@@ -170,4 +171,16 @@ CREATE TABLE IF NOT EXISTS `office_notifications` (
   KEY `idx_notifications_created` (`created_at`),
   CONSTRAINT `fk_notifications_recipient` FOREIGN KEY (`recipient_user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
   CONSTRAINT `fk_notifications_room` FOREIGN KEY (`room_id`) REFERENCES `lawyer_rooms` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `meeting_participants` (
+  `meeting_id` VARCHAR(64) NOT NULL,
+  `user_id` VARCHAR(64) NOT NULL,
+  `invited_by` VARCHAR(64) NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`meeting_id`, `user_id`),
+  KEY `idx_meeting_participants_user` (`user_id`),
+  CONSTRAINT `fk_meeting_participants_meeting` FOREIGN KEY (`meeting_id`) REFERENCES `meeting_rooms` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_meeting_participants_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_meeting_participants_invited_by` FOREIGN KEY (`invited_by`) REFERENCES `users` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

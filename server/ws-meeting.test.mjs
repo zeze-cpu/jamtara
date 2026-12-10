@@ -11,15 +11,33 @@ const accounts = {
   guest: {
     user: { id: 'user-guest', name: 'Peserta Terverifikasi', role: 'PENGACARA' },
   },
+  outsider: {
+    user: { id: 'user-outsider', name: 'Pengacara Lain', role: 'PENGACARA' },
+  },
+  head: {
+    user: { id: 'user-head', name: 'Kepala Pengacara', role: 'KEPALA_PENGACARA' },
+  },
 };
+
+const MEETINGS = {
+  'confidential-meeting': { id: 'confidential-meeting', hostUserId: 'user-host', isConfidential: true },
+  'open-meeting': { id: 'open-meeting', hostUserId: 'user-host', isConfidential: false },
+};
+
+// Same rule as JamtaraStore.canAccessMeetingRoom in production.
+function canAccessMeetingRoom(sessionInfo, meeting) {
+  if (!meeting) return false;
+  if (sessionInfo.user.role === 'KEPALA_PENGACARA') return true;
+  if (meeting.hostUserId && meeting.hostUserId === sessionInfo.user.id) return true;
+  return !meeting.isConfidential;
+}
 
 async function createHarness() {
   const server = http.createServer();
   const wss = attachMeetingWebSocket(server, {
     authenticate: async (token) => accounts[token] || null,
-    getMeeting: async (id) => id === 'test-meeting'
-      ? { id, hostUserId: 'user-host' }
-      : null,
+    getMeeting: async (id) => MEETINGS[id] || null,
+    canJoinMeeting: async (sessionInfo, meeting) => canAccessMeetingRoom(sessionInfo, meeting),
   });
 
   await new Promise((resolve, reject) => {
@@ -62,15 +80,19 @@ function connect(url) {
   });
 }
 
-async function authenticateAndJoin(socket, token, identity = {}) {
+async function authenticate(socket, token) {
   const authenticated = waitForMessage(socket, 'authenticated');
   socket.send(JSON.stringify({ type: 'authenticate', token }));
   await authenticated;
+}
+
+async function authenticateAndJoin(socket, token, roomId, identity = {}) {
+  await authenticate(socket, token);
 
   const joined = waitForMessage(socket, 'joined');
   socket.send(JSON.stringify({
     type: 'join',
-    roomId: 'test-meeting',
+    roomId,
     name: identity.name || 'Spoofed Name',
     role: identity.role || 'KEPALA_PENGACARA',
   }));
@@ -82,7 +104,7 @@ test('meeting websocket rejects connections that try to join without authenticat
   try {
     const socket = await connect(harness.url);
     const closed = new Promise((resolve) => socket.once('close', (code) => resolve(code)));
-    socket.send(JSON.stringify({ type: 'join', roomId: 'test-meeting' }));
+    socket.send(JSON.stringify({ type: 'join', roomId: 'open-meeting' }));
     assert.equal(await closed, 1008);
   } finally {
     await harness.close();
@@ -92,8 +114,9 @@ test('meeting websocket rejects connections that try to join without authenticat
 test('meeting identity is server-derived and only the host can end a room', async () => {
   const harness = await createHarness();
   try {
+    // Non-confidential room so any authenticated lawyer may join.
     const guest = await connect(harness.url);
-    const guestJoined = await authenticateAndJoin(guest, 'guest');
+    const guestJoined = await authenticateAndJoin(guest, 'guest', 'open-meeting');
     assert.equal(guestJoined.participants[0].name, 'Peserta Terverifikasi');
     assert.equal(guestJoined.participants[0].role, 'PENGACARA');
 
@@ -102,13 +125,63 @@ test('meeting identity is server-derived and only the host can end a room', asyn
     assert.match((await guestError).message, /host meeting/i);
 
     const host = await connect(harness.url);
-    const hostJoined = await authenticateAndJoin(host, 'host');
+    const hostJoined = await authenticateAndJoin(host, 'host', 'open-meeting');
     assert.equal(hostJoined.participants.some((participant) => participant.name === 'Host Terverifikasi'), true);
 
     const guestEnded = waitForMessage(guest, 'room-ended');
     const hostEnded = waitForMessage(host, 'room-ended');
     host.send(JSON.stringify({ type: 'end-room' }));
     await Promise.all([guestEnded, hostEnded]);
+  } finally {
+    await harness.close();
+  }
+});
+
+test('a lawyer who knows the code cannot join another lawyer confidential meeting', async () => {
+  const harness = await createHarness();
+  try {
+    const outsider = await connect(harness.url);
+    await authenticate(outsider, 'outsider');
+
+    const denied = waitForMessage(outsider, 'error');
+    const closed = new Promise((resolve) => outsider.once('close', (code) => resolve(code)));
+    outsider.send(JSON.stringify({ type: 'join', roomId: 'confidential-meeting' }));
+
+    assert.match((await denied).message, /tidak memiliki izin/i);
+    assert.equal(await closed, 1008);
+  } finally {
+    await harness.close();
+  }
+});
+
+test('the meeting host and Kepala Pengacara may join a confidential meeting', async () => {
+  const harness = await createHarness();
+  try {
+    const host = await connect(harness.url);
+    const hostJoined = await authenticateAndJoin(host, 'host', 'confidential-meeting');
+    assert.equal(hostJoined.roomId, 'confidential-meeting');
+
+    const head = await connect(harness.url);
+    const headJoined = await authenticateAndJoin(head, 'head', 'confidential-meeting');
+    assert.equal(headJoined.roomId, 'confidential-meeting');
+    assert.equal(headJoined.participants.some((p) => p.name === 'Kepala Pengacara'), true);
+  } finally {
+    await harness.close();
+  }
+});
+
+test('joining an unknown meeting code is rejected', async () => {
+  const harness = await createHarness();
+  try {
+    const socket = await connect(harness.url);
+    await authenticate(socket, 'host');
+
+    const error = waitForMessage(socket, 'error');
+    const closed = new Promise((resolve) => socket.once('close', (code) => resolve(code)));
+    socket.send(JSON.stringify({ type: 'join', roomId: 'tidak-ada' }));
+
+    assert.match((await error).message, /tidak ditemukan/i);
+    assert.equal(await closed, 1008);
   } finally {
     await harness.close();
   }

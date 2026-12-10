@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import cors from 'cors';
 import { DOCUMENT_UPLOAD_DIR, JamtaraStore } from './store.mjs';
+import { createLoginGuard } from './login-throttle.mjs';
+import { createLoginHandler } from './login-route.mjs';
 import {
   attachMeetingWebSocket,
   closeMeetingRoom,
@@ -17,6 +19,29 @@ const PORT = Number(process.env.PORT || 4000);
 
 const app = express();
 const store = new JamtaraStore();
+
+// Nilai env yang tidak valid diabaikan agar salah ketik tidak menjatuhkan server;
+// batasnya tetap memakai bawaan yang aman.
+function positiveIntFromEnv(name, fallback) {
+  const raw = process.env[name];
+  if (raw === undefined || raw === '') return fallback;
+  const parsed = Number(raw);
+  if (!Number.isInteger(parsed) || parsed < 1) {
+    console.warn(`[login] ${name}="${raw}" bukan bilangan bulat positif; memakai ${fallback}.`);
+    return fallback;
+  }
+  return parsed;
+}
+
+// Alamat loopback tidak dihitung per-IP secara bawaan. Di balik proxy (termasuk
+// proxy Vite saat `npm run dev`) seluruh permintaan datang dari loopback, jadi
+// menghitungnya justru mengunci semua orang sekaligus setelah 30 salah sandi.
+// Batas per-akun tetap berjalan dan itulah pertahanan utama brute-force.
+const loginGuard = createLoginGuard({
+  maxIpFailures: positiveIntFromEnv('LOGIN_MAX_IP_FAILURES', 30),
+  maxAccountFailures: positiveIntFromEnv('LOGIN_MAX_ACCOUNT_FAILURES', 5),
+  trustLoopback: process.env.LOGIN_TRUST_LOOPBACK !== 'false',
+});
 
 const allowedOrigins = new Set(
   (process.env.CORS_ORIGIN || '')
@@ -51,18 +76,13 @@ app.get('/api/health', (_req, res) => {
   res.json({ ok: true, office: 'Kantor Hukum Jamtara', database: 'jamtara_office (MySQL)' });
 });
 
-app.post('/api/auth/login', async (req, res, next) => {
-  try {
-    const { username, password } = req.body || {};
-    const result = await store.authenticate(username, password);
-    if (!result) {
-      return res.status(401).json({ error: 'Username atau password salah. Silakan periksa kembali.' });
-    }
-    res.json(result);
-  } catch (err) {
-    next(err);
-  }
-});
+app.post(
+  '/api/auth/login',
+  createLoginHandler({
+    guard: loginGuard,
+    authenticate: (username, password) => store.authenticate(username, password),
+  })
+);
 
 app.get('/api/auth/me', requireAuth, (req, res) => {
   res.json({ user: store.sanitizeUser(req.sessionInfo.user) });
@@ -109,7 +129,7 @@ app.post('/api/rooms/:roomId/enter', requireAuth, async (req, res, next) => {
 app.get('/api/rooms/:roomId/workspace', requireAuth, async (req, res, next) => {
   try {
     const { roomId } = req.params;
-    if (!store.hasRoomAccess(req.sessionInfo, roomId)) {
+    if (!(await store.hasRoomAccess(req.sessionInfo, roomId))) {
       return res.status(403).json({
         error: 'Ruang kerja terkunci. Masukkan sandi ruangan terlebih dahulu.',
         locked: true,
@@ -147,7 +167,7 @@ app.post('/api/rooms/:roomId/change-password', requireAuth, async (req, res, nex
 app.post('/api/rooms/:roomId/cases', requireAuth, async (req, res, next) => {
   try {
     const { roomId } = req.params;
-    if (!store.hasRoomAccess(req.sessionInfo, roomId)) {
+    if (!(await store.hasRoomAccess(req.sessionInfo, roomId))) {
       return res.status(403).json({ error: 'Akses ruang kerja belum dibuka.' });
     }
     if (!req.body?.clientName) {
@@ -164,7 +184,7 @@ app.patch('/api/cases/:caseId', requireAuth, async (req, res, next) => {
   try {
     const caseItem = await store.getCase(req.params.caseId);
     if (!caseItem) return res.status(404).json({ error: 'Perkara tidak ditemukan.' });
-    if (!store.hasRoomAccess(req.sessionInfo, caseItem.roomId)) {
+    if (!(await store.hasRoomAccess(req.sessionInfo, caseItem.roomId))) {
       return res.status(403).json({ error: 'Akses ruang kerja belum dibuka.' });
     }
 
@@ -193,7 +213,7 @@ app.put('/api/cases/:caseId', requireAuth, async (req, res, next) => {
   try {
     const caseItem = await store.getCase(req.params.caseId);
     if (!caseItem) return res.status(404).json({ error: 'Perkara tidak ditemukan.' });
-    if (!store.hasRoomAccess(req.sessionInfo, caseItem.roomId)) {
+    if (!(await store.hasRoomAccess(req.sessionInfo, caseItem.roomId))) {
       return res.status(403).json({ error: 'Akses ruang kerja belum dibuka.' });
     }
 
@@ -230,7 +250,7 @@ app.delete('/api/cases/:caseId', requireAuth, async (req, res, next) => {
   try {
     const caseItem = await store.getCase(req.params.caseId);
     if (!caseItem) return res.status(404).json({ error: 'Perkara tidak ditemukan.' });
-    if (!store.hasRoomAccess(req.sessionInfo, caseItem.roomId)) {
+    if (!(await store.hasRoomAccess(req.sessionInfo, caseItem.roomId))) {
       return res.status(403).json({ error: 'Akses ruang kerja belum dibuka.' });
     }
 
@@ -245,7 +265,7 @@ app.delete('/api/cases/:caseId', requireAuth, async (req, res, next) => {
 app.post('/api/rooms/:roomId/drafts', requireAuth, async (req, res, next) => {
   try {
     const { roomId } = req.params;
-    if (!store.hasRoomAccess(req.sessionInfo, roomId)) {
+    if (!(await store.hasRoomAccess(req.sessionInfo, roomId))) {
       return res.status(403).json({ error: 'Akses ruang kerja belum dibuka.' });
     }
     if (!req.body?.title || !req.body?.content) {
@@ -266,7 +286,7 @@ app.post(
     let storedPath;
     try {
       const { roomId } = req.params;
-      if (!store.hasRoomAccess(req.sessionInfo, roomId)) {
+      if (!(await store.hasRoomAccess(req.sessionInfo, roomId))) {
         return res.status(403).json({ error: 'Akses ruang kerja belum dibuka.' });
       }
 
@@ -358,7 +378,7 @@ app.get('/api/drafts/:draftId/file', requireAuth, async (req, res, next) => {
   try {
     const attachment = await store.getDraftAttachment(req.params.draftId);
     if (!attachment) return res.status(404).json({ error: 'Lampiran dokumen tidak ditemukan.' });
-    if (!store.hasRoomAccess(req.sessionInfo, attachment.room_id)) {
+    if (!(await store.hasRoomAccess(req.sessionInfo, attachment.room_id))) {
       return res.status(403).json({ error: 'Anda tidak memiliki akses ke lampiran ini.' });
     }
     if (attachment.access_level === 'Khusus Kepala Pengacara' &&
@@ -404,7 +424,7 @@ app.post('/api/drafts/:draftId/review', requireAuth, async (req, res, next) => {
 app.post('/api/rooms/:roomId/logs', requireAuth, async (req, res, next) => {
   try {
     const { roomId } = req.params;
-    if (!store.hasRoomAccess(req.sessionInfo, roomId)) {
+    if (!(await store.hasRoomAccess(req.sessionInfo, roomId))) {
       return res.status(403).json({ error: 'Akses ruang kerja belum dibuka.' });
     }
     const payload = req.body || {};
@@ -453,7 +473,7 @@ app.post('/api/rooms/:roomId/logs', requireAuth, async (req, res, next) => {
 app.post('/api/rooms/:roomId/hearings', requireAuth, async (req, res, next) => {
   try {
     const { roomId } = req.params;
-    if (!store.hasRoomAccess(req.sessionInfo, roomId)) {
+    if (!(await store.hasRoomAccess(req.sessionInfo, roomId))) {
       return res.status(403).json({ error: 'Akses ruang kerja belum dibuka.' });
     }
 
@@ -565,9 +585,9 @@ app.patch('/api/notifications/:notificationId/read', requireAuth, async (req, re
   }
 });
 
-app.get('/api/meetings', requireAuth, async (_req, res, next) => {
+app.get('/api/meetings', requireAuth, async (req, res, next) => {
   try {
-    const list = await store.listMeetingRooms();
+    const list = await store.listMeetingRooms(req.sessionInfo);
     const rooms = list.map((m) => ({
       ...m,
       activeParticipants: getMeetingParticipantCount(m.id),
@@ -581,12 +601,53 @@ app.get('/api/meetings', requireAuth, async (_req, res, next) => {
 app.post('/api/meetings', requireAuth, async (req, res, next) => {
   try {
     const created = await store.createMeetingRoom(req.sessionInfo, req.body || {});
+    if (!created.ok) {
+      return res.status(created.status || 400).json({ error: created.error });
+    }
     res.status(201).json({
       meeting: {
-        ...created,
-        activeParticipants: getMeetingParticipantCount(created.id),
+        ...created.meeting,
+        activeParticipants: getMeetingParticipantCount(created.meeting.id),
       },
     });
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.get('/api/meetings/:meetingId/participants', requireAuth, async (req, res, next) => {
+  try {
+    const result = await store.listMeetingParticipants(req.sessionInfo, req.params.meetingId);
+    if (!result.ok) return res.status(result.status).json({ error: result.error });
+    res.json({ participants: result.participants });
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.post('/api/meetings/:meetingId/participants', requireAuth, async (req, res, next) => {
+  try {
+    const result = await store.inviteMeetingParticipant(
+      req.sessionInfo,
+      req.params.meetingId,
+      req.body?.userId
+    );
+    if (!result.ok) return res.status(result.status).json({ error: result.error });
+    res.status(201).json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.delete('/api/meetings/:meetingId/participants/:userId', requireAuth, async (req, res, next) => {
+  try {
+    const result = await store.removeMeetingParticipant(
+      req.sessionInfo,
+      req.params.meetingId,
+      req.params.userId
+    );
+    if (!result.ok) return res.status(result.status).json({ error: result.error });
+    res.json({ ok: true });
   } catch (err) {
     next(err);
   }
@@ -637,6 +698,7 @@ const server = http.createServer(app);
 attachMeetingWebSocket(server, {
   authenticate: (token) => store.getSession(token),
   getMeeting: (meetingId) => store.getMeetingRoom(meetingId),
+  canJoinMeeting: (sessionInfo, meeting) => store.canAccessMeetingRoom(sessionInfo, meeting),
 });
 
 server.listen(PORT, () => {

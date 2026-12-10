@@ -47,7 +47,7 @@ export function closeMeetingRoom(roomId) {
   meetingRooms.delete(roomId);
 }
 
-export function attachMeetingWebSocket(httpServer, { authenticate, getMeeting }) {
+export function attachMeetingWebSocket(httpServer, { authenticate, getMeeting, canJoinMeeting }) {
   const wss = new WebSocketServer({
     server: httpServer,
     path: '/ws',
@@ -122,6 +122,19 @@ export function attachMeetingWebSocket(httpServer, { authenticate, getMeeting })
         if (!meeting) {
           send({ type: 'error', message: 'Meeting tidak ditemukan.' });
           ws.close(1008, 'Meeting not found');
+          return;
+        }
+        // Mengetahui kode rapat saja tidak cukup: hanya host meeting atau
+        // Kepala Pengacara yang boleh bergabung ke rapat tersebut.
+        if (typeof canJoinMeeting !== 'function') {
+          send({ type: 'error', message: 'Layanan izin rapat tidak tersedia.' });
+          ws.close(1008, 'Meeting authorization unavailable');
+          return;
+        }
+        const allowed = await canJoinMeeting(sessionInfo, meeting);
+        if (!allowed) {
+          send({ type: 'error', message: 'Anda tidak memiliki izin untuk bergabung ke rapat ini.' });
+          ws.close(1008, 'Meeting access denied');
           return;
         }
 

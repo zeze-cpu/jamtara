@@ -576,10 +576,18 @@ export class JamtaraStore {
     };
   }
 
-  hasRoomAccess(sessionInfo, roomId) {
+  async hasRoomAccess(sessionInfo, roomId) {
     const { session, user } = sessionInfo;
     if (user.role === 'KEPALA_PENGACARA') return true;
-    return user.room_id === roomId && session.unlockedRooms.has(roomId);
+    if (!roomId || !session.unlockedRooms.has(roomId)) return false;
+
+    // Kepemilikan ditentukan oleh lawyer_rooms.owner_id agar konsisten dengan
+    // enterRoom(), listRoomsForUser(), dan changeRoomPassword().
+    const [rows] = await this.pool.query(
+      'SELECT owner_id FROM lawyer_rooms WHERE id = ? LIMIT 1',
+      [roomId]
+    );
+    return rows[0]?.owner_id === user.id;
   }
 
   async getRoomWorkspace(sessionInfo, roomId) {
@@ -1352,8 +1360,15 @@ export class JamtaraStore {
     };
   }
 
-  async listMeetingRooms() {
-    const [rows] = await this.pool.query('SELECT * FROM meeting_rooms ORDER BY created_at DESC');
+  async listMeetingRooms(sessionInfo) {
+    const isHead = sessionInfo?.user?.role === 'KEPALA_PENGACARA';
+    // Pengacara hanya melihat meeting yang ia selenggarakan; Kepala Pengacara melihat semua.
+    const [rows] = isHead
+      ? await this.pool.query('SELECT * FROM meeting_rooms ORDER BY created_at DESC')
+      : await this.pool.query(
+          'SELECT * FROM meeting_rooms WHERE host_user_id = ? ORDER BY created_at DESC',
+          [sessionInfo.user.id]
+        );
     return rows.map((m) => ({
       id: m.id,
       title: m.title,
@@ -1367,13 +1382,14 @@ export class JamtaraStore {
 
   async getMeetingRoom(id) {
     const [rows] = await this.pool.query(
-      'SELECT id, host_user_id FROM meeting_rooms WHERE id = ? LIMIT 1',
+      'SELECT id, host_user_id, is_confidential FROM meeting_rooms WHERE id = ? LIMIT 1',
       [id]
     );
     if (!rows[0]) return null;
     return {
       id: rows[0].id,
       hostUserId: rows[0].host_user_id,
+      isConfidential: Boolean(rows[0].is_confidential),
     };
   }
 
@@ -1382,22 +1398,41 @@ export class JamtaraStore {
       .trim()
       .toUpperCase()
       .replace(/[^A-Z0-9-]/g, '');
-    const id =
-      rawCode || `JMT-${crypto.randomBytes(2).toString('hex').toUpperCase()}-${Date.now().toString().slice(-3)}`;
+    // Kode rapat berfungsi sebagai kredensial bergabung, jadi harus cukup acak:
+    // 6 byte acak (~2,8e14 kombinasi) tidak dapat ditebak secara praktis.
+    const id = rawCode || `JMT-${crypto.randomBytes(6).toString('hex').toUpperCase()}`;
 
-    const [existing] = await this.pool.query('SELECT * FROM meeting_rooms WHERE id = ? LIMIT 1', [
-      id,
-    ]);
+    const [existing] = await this.pool.query(
+      'SELECT id, host_user_id FROM meeting_rooms WHERE id = ? LIMIT 1',
+      [id]
+    );
+    // Kode yang sudah dipakai TIDAK boleh membocorkan detail meeting milik orang lain.
+    // Hanya host yang sama (atau Kepala Pengacara) yang boleh mendapatkannya kembali.
     if (existing[0]) {
-      const m = existing[0];
+      const isHead = sessionInfo.user.role === 'KEPALA_PENGACARA';
+      if (!isHead && existing[0].host_user_id !== sessionInfo.user.id) {
+        return {
+          ok: false,
+          status: 409,
+          error: 'Kode rapat sudah digunakan. Silakan buat kode lain.',
+        };
+      }
+      const [fullRows] = await this.pool.query(
+        'SELECT * FROM meeting_rooms WHERE id = ? LIMIT 1',
+        [id]
+      );
+      const m = fullRows[0];
       return {
-        id: m.id,
-        title: m.title,
-        hostName: m.host_name,
-        hostUserId: m.host_user_id || null,
-        category: m.category,
-        isConfidential: Boolean(m.is_confidential),
-        createdAt: m.created_at,
+        ok: true,
+        meeting: {
+          id: m.id,
+          title: m.title,
+          hostName: m.host_name,
+          hostUserId: m.host_user_id || null,
+          category: m.category,
+          isConfidential: Boolean(m.is_confidential),
+          createdAt: m.created_at,
+        },
       };
     }
 
@@ -1412,14 +1447,101 @@ export class JamtaraStore {
     );
 
     return {
-      id,
-      title,
-      hostName: sessionInfo.user.name,
-      hostUserId: sessionInfo.user.id,
-      category,
-      isConfidential,
-      createdAt: new Date().toISOString(),
+      ok: true,
+      meeting: {
+        id,
+        title,
+        hostName: sessionInfo.user.name,
+        hostUserId: sessionInfo.user.id,
+        category,
+        isConfidential,
+        createdAt: new Date().toISOString(),
+      },
     };
+  }
+
+
+  /**
+   * Aturan tunggal siapa yang boleh bergabung ke sebuah meeting.
+   * - Kepala Pengacara: selalu boleh (supervisi).
+   * - Host meeting: selalu boleh.
+   * - Peserta lain: bila rapat tidak rahasia, atau sudah diundang host.
+   * Kode rapat adalah kredensial bergabung, tetapi tidak boleh memberi akses
+   * ke rapat rahasia milik pengacara lain.
+   */
+  async canAccessMeetingRoom(sessionInfo, meeting) {
+    if (!meeting) return false;
+    if (sessionInfo.user.role === 'KEPALA_PENGACARA') return true;
+    if (meeting.hostUserId && meeting.hostUserId === sessionInfo.user.id) return true;
+    if (!meeting.isConfidential) return true;
+    const [rows] = await this.pool.query(
+      'SELECT 1 FROM meeting_participants WHERE meeting_id = ? AND user_id = ? LIMIT 1',
+      [meeting.id, sessionInfo.user.id]
+    );
+    return rows.length > 0;
+  }
+
+  async listMeetingParticipants(sessionInfo, meetingId) {
+    const meeting = await this.getMeetingRoom(meetingId);
+    if (!meeting) return { ok: false, status: 404, error: 'Meeting tidak ditemukan.' };
+    if (!(await this.canAccessMeetingRoom(sessionInfo, meeting))) {
+      return { ok: false, status: 403, error: 'Anda tidak memiliki akses ke meeting ini.' };
+    }
+    const [rows] = await this.pool.query(
+      `SELECT p.user_id, u.name, u.title, u.role, p.created_at
+       FROM meeting_participants p
+       JOIN users u ON u.id = p.user_id
+       WHERE p.meeting_id = ?
+       ORDER BY p.created_at ASC`,
+      [meetingId]
+    );
+    return {
+      ok: true,
+      participants: rows.map((r) => ({
+        userId: r.user_id,
+        name: r.name,
+        title: r.title,
+        role: r.role,
+        invitedAt: r.created_at,
+      })),
+    };
+  }
+
+  async inviteMeetingParticipant(sessionInfo, meetingId, userId) {
+    const meeting = await this.getMeetingRoom(meetingId);
+    if (!meeting) return { ok: false, status: 404, error: 'Meeting tidak ditemukan.' };
+    const isHostOrHead =
+      sessionInfo.user.role === 'KEPALA_PENGACARA' ||
+      meeting.hostUserId === sessionInfo.user.id;
+    if (!isHostOrHead) {
+      return { ok: false, status: 403, error: 'Hanya host meeting atau Kepala Pengacara yang dapat mengundang peserta.' };
+    }
+    const targetId = String(userId || '').trim();
+    if (!targetId) return { ok: false, status: 400, error: 'Peserta yang diundang tidak valid.' };
+    const [users] = await this.pool.query('SELECT id FROM users WHERE id = ? LIMIT 1', [targetId]);
+    if (!users.length) return { ok: false, status: 404, error: 'Pengguna tidak ditemukan.' };
+
+    await this.pool.query(
+      'INSERT IGNORE INTO meeting_participants (meeting_id, user_id, invited_by) VALUES (?, ?, ?)',
+      [meetingId, targetId, sessionInfo.user.id]
+    );
+    return { ok: true };
+  }
+
+  async removeMeetingParticipant(sessionInfo, meetingId, userId) {
+    const meeting = await this.getMeetingRoom(meetingId);
+    if (!meeting) return { ok: false, status: 404, error: 'Meeting tidak ditemukan.' };
+    const isHostOrHead =
+      sessionInfo.user.role === 'KEPALA_PENGACARA' ||
+      meeting.hostUserId === sessionInfo.user.id;
+    if (!isHostOrHead) {
+      return { ok: false, status: 403, error: 'Hanya host meeting atau Kepala Pengacara yang dapat mengeluarkan peserta.' };
+    }
+    await this.pool.query('DELETE FROM meeting_participants WHERE meeting_id = ? AND user_id = ?', [
+      meetingId,
+      String(userId || '').trim(),
+    ]);
+    return { ok: true };
   }
 
   async deleteMeetingRoom(id, sessionInfo) {

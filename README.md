@@ -65,3 +65,20 @@ Database yang sudah berisi pengguna tidak di-seed ulang. Jika database kosong ta
 Untuk produksi, atur `NODE_ENV=production`, gunakan pengguna database khusus (bukan `root`) dengan `DB_PASSWORD`, dan isi `DB_HOST`, `DB_PORT`, serta `DB_NAME`. Jika frontend dan API memakai origin berbeda, atur `CORS_ORIGIN` ke daftar origin frontend yang diizinkan, dipisahkan koma.
 
 Saat startup, server memastikan tabel tersedia dan menambahkan kolom sesi/host meeting yang belum ada. Sesi login berlaku 12 jam.
+
+## Pembatas percobaan login
+
+`POST /api/auth/login` dibatasi di dua sisi sekaligus, dihitung dalam jendela 15 menit:
+
+| Batas | Bawaan | Akibat |
+|---|---|---|
+| Per akun (`LOGIN_MAX_ACCOUNT_FAILURES`) | 5 gagal | Akun terkunci 5 menit, dibalas `429` |
+| Per alamat IP (`LOGIN_MAX_IP_FAILURES`) | 30 gagal | IP terkunci 15 menit, dibalas `429` |
+
+Balasan `429` menyertakan header `Retry-After` dan pesan Indonesia yang langsung tampil di halaman login. Login yang berhasil menghapus hitungan akun sekaligus hitungan IP tersebut.
+
+Hitungan disimpan di memori proses, jadi angka ini kembali nol setiap server di-restart. Bila aplikasi dijalankan lebih dari satu instance, pindahkan penyimpanan ke Redis atau tabel MySQL (lihat catatan di [server/login-throttle.mjs](server/login-throttle.mjs)).
+
+Alamat loopback (`127.0.0.1`, `::1`) tidak dihitung per-IP. Saat `npm run dev` Vite mem-proxy seluruh permintaan sehingga semua login tampak berasal dari loopback; hal yang sama terjadi bila API dipasang di belakang reverse proxy pada host yang sama. Karena itu, membiarkan pengecualian ini menyala jauh lebih aman daripada mengunci seluruh kantor. Set `LOGIN_TRUST_LOOPBACK=false` bila API hanya dijangkau langsung dan Anda ingin batas per-IP berlaku untuk loopback juga. Batas per-akun selalu berlaku di semua mode.
+
+Perlu diperhatikan bila API berada di belakang reverse proxy: tanpa `trust proxy`, semua permintaan terlihat berasal dari alamat proxy — bila proxy itu berjalan di host yang sama, alamatnya loopback dan batas per-IP otomatis tidak berlaku. Dalam kondisi itu, aktifkan `trust proxy` hanya jika daftar proxy-nya dibatasi; jangan membukanya secara luas, karena klien dapat memalsukan `X-Forwarded-For` dan melewati batas per-IP.
