@@ -205,6 +205,9 @@ export const api = {
   getMeetings() {
     return request<{ meetings: MeetingRoomMeta[] }>('/api/meetings');
   },
+  getIceServers() {
+    return request<{ iceServers: RTCIceServer[]; turnAvailable: boolean }>('/api/meetings/ice-servers');
+  },
   createMeeting(payload: { id?: string; title: string; category?: string; isConfidential?: boolean }) {
     return request<{ meeting: MeetingRoomMeta }>('/api/meetings', {
       method: 'POST',

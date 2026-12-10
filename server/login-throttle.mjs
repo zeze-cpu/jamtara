@@ -130,6 +130,17 @@ function isLoopbackIp(ip) {
 }
 
 /**
+ * @typedef {object} LoginGuardOptions
+ * @property {number} [maxIpFailures]
+ * @property {number} [maxAccountFailures]
+ * @property {number} [windowMs]
+ * @property {number} [ipLockoutMs]
+ * @property {number} [accountLockoutMs]
+ * @property {boolean} [trustLoopback]
+ * @property {() => number} [now]
+ */
+
+/**
  * Pembatas login gabungan:
  *  - per alamat IP, untuk menahan satu host yang menebak banyak akun;
  *  - per username, untuk menahan penebakan paralel ke satu akun dari banyak IP.
@@ -143,6 +154,8 @@ function isLoopbackIp(ip) {
  * di belakang proxy, batas IP di bawah ini berlaku untuk proxy tersebut
  * (bersama), jadi naikkan `maxIpFailures` sesuai ukuran kantor — atau biarkan
  * `trustLoopback` menyala bila proxy berjalan di host yang sama.
+ *
+ * @param {LoginGuardOptions} [options]
  */
 export function createLoginGuard({
   maxIpFailures = 30,

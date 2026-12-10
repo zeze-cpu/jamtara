@@ -24,6 +24,18 @@ export function verifySecret(secret, storedHash) {
   return crypto.timingSafeEqual(keyBuf, derivedBuf);
 }
 
+/**
+ * Hasil `query()` mysql2 bertipe union lebar (RowDataPacket[] | OkPacket |
+ * ResultSetHeader | ...), sehingga `.map`, `.length`, dan `.affectedRows`
+ * ditolak pemeriksa tipe walau aman saat runtime. Seluruh baris SQL di sini
+ * memang tidak bertipe, jadi bentuk hasilnya dinyatakan longgar sekali di
+ * sini alih-alih memberi cast di puluhan tempat pemakaian.
+ *
+ * @typedef {object} DbPool
+ * @property {(sql: any, values?: any[]) => Promise<[any, any]>} query
+ * @property {() => Promise<any>} getConnection
+ */
+
 export class JamtaraStore {
   constructor() {
     this.dbConfig = {
@@ -34,13 +46,14 @@ export class JamtaraStore {
       database: process.env.DB_NAME || 'jamtara_office',
     };
     if (
-      process.env.NODE_ENV === 'production' &&
+      process.env.NODE_ENV !== 'development' &&
       (this.dbConfig.user === 'root' || !this.dbConfig.password)
     ) {
       throw new Error(
-        'Konfigurasi database produksi wajib memakai pengguna khusus dan DB_PASSWORD yang tidak kosong.'
+        'Kredensial database root atau tanpa sandi hanya diizinkan saat NODE_ENV=development. Gunakan DB_USER khusus dan DB_PASSWORD yang tidak kosong.'
       );
     }
+    /** @type {DbPool | null} */
     this.pool = null;
   }
 
@@ -61,6 +74,7 @@ export class JamtaraStore {
       await bootstrapConn.end();
     }
 
+    /** @type {DbPool} */
     this.pool = mysql.createPool({
       ...this.dbConfig,
       waitForConnections: true,
@@ -73,38 +87,22 @@ export class JamtaraStore {
   }
 
   async ensureSchemaMigrations(connection) {
-    let [sessionExpiryColumns] = await connection.query(
-      "SHOW COLUMNS FROM `user_sessions` LIKE 'expires_at'"
-    );
-    if (sessionExpiryColumns.length === 0) {
+    try {
+      await connection.query('SELECT expires_at FROM user_sessions LIMIT 0');
+    } catch (err) {
+      if (err?.code !== 'ER_BAD_FIELD_ERROR') throw err;
       await connection.query(
         'ALTER TABLE `user_sessions` ADD COLUMN `expires_at` DATETIME NULL'
-      );
-      [sessionExpiryColumns] = await connection.query(
-        "SHOW COLUMNS FROM `user_sessions` LIKE 'expires_at'"
       );
     }
     await connection.query(
       'UPDATE `user_sessions` SET `expires_at` = DATE_ADD(NOW(), INTERVAL 12 HOUR) WHERE `expires_at` IS NULL'
     );
-    if (sessionExpiryColumns[0]?.Null === 'YES') {
-      await connection.query(
-        'ALTER TABLE `user_sessions` MODIFY COLUMN `expires_at` DATETIME NOT NULL'
-      );
-    }
-    const [sessionExpiryIndexes] = await connection.query(
-      "SHOW INDEX FROM `user_sessions` WHERE `Key_name` = 'idx_sessions_expiry'"
-    );
-    if (sessionExpiryIndexes.length === 0) {
-      await connection.query(
-        'ALTER TABLE `user_sessions` ADD KEY `idx_sessions_expiry` (`expires_at`)'
-      );
-    }
 
-    const [meetingHostColumns] = await connection.query(
-      "SHOW COLUMNS FROM `meeting_rooms` LIKE 'host_user_id'"
-    );
-    if (meetingHostColumns.length === 0) {
+    try {
+      await connection.query('SELECT host_user_id FROM meeting_rooms LIMIT 0');
+    } catch (err) {
+      if (err?.code !== 'ER_BAD_FIELD_ERROR') throw err;
       await connection.query(
         'ALTER TABLE `meeting_rooms` ADD COLUMN `host_user_id` VARCHAR(64) NULL AFTER `host_name`'
       );
@@ -120,28 +118,6 @@ export class JamtaraStore {
        SET m.host_user_id = u.id
        WHERE m.host_user_id IS NULL`
     );
-    const [meetingHostIndexes] = await connection.query(
-      "SHOW INDEX FROM `meeting_rooms` WHERE `Key_name` = 'idx_meeting_host_user'"
-    );
-    if (meetingHostIndexes.length === 0) {
-      await connection.query(
-        'ALTER TABLE `meeting_rooms` ADD KEY `idx_meeting_host_user` (`host_user_id`)'
-      );
-    }
-    const [meetingHostConstraints] = await connection.query(
-      `SELECT CONSTRAINT_NAME
-       FROM information_schema.REFERENTIAL_CONSTRAINTS
-       WHERE CONSTRAINT_SCHEMA = DATABASE()
-         AND TABLE_NAME = 'meeting_rooms'
-         AND CONSTRAINT_NAME = 'fk_meeting_host_user'`
-    );
-    if (meetingHostConstraints.length === 0) {
-      await connection.query(
-        `ALTER TABLE \`meeting_rooms\`
-         ADD CONSTRAINT \`fk_meeting_host_user\`
-         FOREIGN KEY (\`host_user_id\`) REFERENCES \`users\` (\`id\`) ON DELETE SET NULL`
-      );
-    }
   }
 
   async seedIfEmpty() {
@@ -1265,6 +1241,7 @@ export class JamtaraStore {
       return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
     };
     if (!isValidDate(start) || !isValidDate(end) || start > end) {
+      /** @type {Error & { status?: number }} */
       const error = new Error('Rentang tanggal laporan tidak valid.');
       error.status = 400;
       throw error;

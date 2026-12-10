@@ -4,6 +4,7 @@ import type { CourtHearing, RoomWorkspace } from '../../types/office';
 
 interface WorkspaceOverviewProps {
   workspace: RoomWorkspace;
+  isHead: boolean;
   upcomingHearings: CourtHearing[];
   onOpenCases: () => void;
   onOpenDrafts: () => void;
@@ -14,13 +15,22 @@ interface WorkspaceOverviewProps {
 
 export const WorkspaceOverview: React.FC<WorkspaceOverviewProps> = ({
   workspace,
+  isHead,
   upcomingHearings,
   onOpenCases,
   onOpenDrafts,
   onOpenHearings,
   onOpenMeeting,
   onCreateCase,
-}) => (
+}) => {
+  const pendingReviewCount = workspace.drafts.filter(
+    (draft) => draft.reviewStatus === 'Menunggu Review'
+  ).length;
+  const totalBillableHours = workspace.workLogs
+    .filter((workLog) => workLog.billable)
+    .reduce((total, workLog) => total + workLog.hours, 0);
+
+  return (
   <>
   <section className="relative overflow-hidden rounded-2xl border border-[#D4A039]/30 bg-[#0A1A2E] text-white">
     <img src="/jamtara-law-library-illustration.jpg" alt="" aria-hidden="true" className="absolute inset-0 h-full w-full object-cover object-center" />
@@ -29,12 +39,20 @@ export const WorkspaceOverview: React.FC<WorkspaceOverviewProps> = ({
       <div className="max-w-[650px]">
         <p className="mb-3 inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-[#E5BD69]">
           <span className="h-px w-7 bg-[#9E1B1E]" />
-          Ruang kerja pribadi
+          {isHead ? 'Supervisi ruang advokat' : 'Ruang kerja pribadi'}
         </p>
         <h1 className="font-serif-legal text-3xl font-semibold leading-[1.08] tracking-[-0.02em] sm:text-4xl">
-          Selamat datang,<br />
-          <span className="text-[#E5BD69]">{workspace.room.ownerName}</span>
+          {isHead ? workspace.room.name : (
+            <>Selamat datang,<br /><span className="text-[#E5BD69]">{workspace.room.ownerName}</span></>
+          )}
         </h1>
+        <p className="mt-3 text-xs text-white/65">
+          {workspace.room.roomNumber} · {workspace.room.division}
+        </p>
+        <p className="mt-1 text-xs text-white/50">
+          Pemilik ruang: {workspace.room.ownerName}
+          {workspace.room.ownerTitle ? `, ${workspace.room.ownerTitle}` : ''}
+        </p>
       </div>
     </div>
   </section>
@@ -61,10 +79,10 @@ export const WorkspaceOverview: React.FC<WorkspaceOverviewProps> = ({
     </button>
   </section>
 
-  <section className="grid gap-3 md:grid-cols-3">
+  <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
     <div className="flex min-h-[84px] items-center gap-3 rounded-xl border border-white/[0.09] bg-[#0C1C30] px-4 text-white">
       <span className="flex h-11 w-11 items-center justify-center rounded-lg bg-[#36B3E5]/12 text-[#53B8E7]"><Briefcase className="h-5 w-5" /></span>
-      <div><p className="text-2xl font-semibold">{workspace.cases.length}</p><p className="mt-1 text-[11px] text-white/45">Perkara aktif</p></div>
+      <div><p className="text-2xl font-semibold">{workspace.cases.length}</p><p className="mt-1 text-[11px] text-white/45">Perkara</p></div>
     </div>
     <div className="flex min-h-[84px] items-center gap-3 rounded-xl border border-white/[0.09] bg-[#0C1C30] px-4 text-white">
       <span className="flex h-11 w-11 items-center justify-center rounded-lg bg-[#D4A039]/15 text-[#E5BD69]"><FileText className="h-5 w-5" /></span>
@@ -72,7 +90,11 @@ export const WorkspaceOverview: React.FC<WorkspaceOverviewProps> = ({
     </div>
     <div className="flex min-h-[84px] items-center gap-3 rounded-xl border border-white/[0.09] bg-[#0C1C30] px-4 text-white">
       <span className="flex h-11 w-11 items-center justify-center rounded-lg bg-[#9E1B1E]/20 text-[#F09A9C]"><Clock className="h-5 w-5" /></span>
-      <div><p className="text-2xl font-semibold">{workspace.drafts.filter((draft) => draft.reviewStatus === 'Menunggu Review').length}</p><p className="mt-1 text-[11px] text-white/45">Menunggu review</p></div>
+      <div><p className="text-2xl font-semibold">{pendingReviewCount}</p><p className="mt-1 text-[11px] text-white/45">Menunggu review</p></div>
+    </div>
+    <div className="flex min-h-[84px] items-center gap-3 rounded-xl border border-white/[0.09] bg-[#0C1C30] px-4 text-white">
+      <span className="flex h-11 w-11 items-center justify-center rounded-lg bg-white/[0.06] text-white/70"><Clock className="h-5 w-5" /></span>
+      <div><p className="text-2xl font-semibold">{totalBillableHours.toLocaleString('id-ID')}</p><p className="mt-1 text-[11px] text-white/45">Jam tertagih</p></div>
     </div>
   </section>
 
@@ -148,4 +170,5 @@ export const WorkspaceOverview: React.FC<WorkspaceOverviewProps> = ({
     </div>
   </section>
   </>
-);
+  );
+};

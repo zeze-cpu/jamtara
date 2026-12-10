@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import test from 'node:test';
 import { JamtaraStore } from './store.mjs';
 
-// Minimal in-memory stand-in for the mysql2 pool, covering only the query
-// shapes used by the meeting/room access paths under test.
-function createFakePool({ meetings = [], rooms = [], invites = [] } = {}) {
+// Minimal in-memory stand-in for the mysql2 pool, covering tested store paths.
+function createFakePool({ meetings = [], rooms = [], invites = [], sessionUpdates = [] } = {}) {
   const pool = {
     async query(sqlOrConfig, maybeValues) {
       const sql = typeof sqlOrConfig === 'string' ? sqlOrConfig : sqlOrConfig.sql;
@@ -38,8 +38,15 @@ function createFakePool({ meetings = [], rooms = [], invites = [] } = {}) {
         });
         return [{ affectedRows: 1 }];
       }
+      if (normalized.startsWith('SELECT * FROM lawyer_rooms WHERE id = ? LIMIT 1')) {
+        return [rooms.filter((r) => r.id === values[0])];
+      }
       if (normalized.startsWith('SELECT owner_id FROM lawyer_rooms')) {
         return [rooms.filter((r) => r.id === values[0]).map((r) => ({ owner_id: r.owner_id }))];
+      }
+      if (normalized.startsWith('UPDATE user_sessions SET unlocked_rooms_json = ?')) {
+        sessionUpdates.push({ unlockedRooms: values[0], token: values[1] });
+        return [{ affectedRows: 1 }];
       }
       if (normalized.startsWith('SELECT 1 FROM meeting_participants')) {
         const [meetingId, userId] = values;
@@ -51,15 +58,66 @@ function createFakePool({ meetings = [], rooms = [], invites = [] } = {}) {
       }
       throw new Error(`Unexpected SQL in fake pool: ${normalized}`);
     },
+    // Jalur transaksi (getConnection) tidak dipakai oleh kasus uji di berkas
+    // ini; stub ini hanya memenuhi bentuk pool agar pemeriksaan tipe lewat.
+    async getConnection() {
+      throw new Error('getConnection tidak tersedia pada fake pool.');
+    },
   };
   return pool;
 }
 
 function createStore(state) {
-  const store = new JamtaraStore();
-  store.pool = createFakePool(state);
+  const previousDbUser = process.env.DB_USER;
+  const previousDbPassword = process.env.DB_PASSWORD;
+  process.env.DB_USER = 'jamtara-test';
+  process.env.DB_PASSWORD = 'test-only-password';
+  let store;
+  try {
+    store = new JamtaraStore();
+  } finally {
+    if (previousDbUser === undefined) delete process.env.DB_USER;
+    else process.env.DB_USER = previousDbUser;
+    if (previousDbPassword === undefined) delete process.env.DB_PASSWORD;
+    else process.env.DB_PASSWORD = previousDbPassword;
+  }
+  // Fake pool hanya meniru bentuk hasil yang dipakai kasus uji, bukan seluruh
+  // kontrak DbPool (mis. nilai balik query bukan tuple [rows, fields]).
+  store.pool = /** @type {any} */ (createFakePool(state));
   return store;
 }
+
+test('database rejects root or passwordless credentials outside development', () => {
+  const previous = {
+    NODE_ENV: process.env.NODE_ENV,
+    DB_USER: process.env.DB_USER,
+    DB_PASSWORD: process.env.DB_PASSWORD,
+  };
+  try {
+    process.env.DB_USER = 'root';
+    process.env.DB_PASSWORD = 'test-password';
+    process.env.NODE_ENV = 'production';
+    assert.throws(() => new JamtaraStore(), /hanya diizinkan/i);
+
+    process.env.DB_PASSWORD = '';
+    assert.throws(() => new JamtaraStore(), /hanya diizinkan/i);
+
+    process.env.NODE_ENV = 'test';
+    assert.throws(() => new JamtaraStore(), /hanya diizinkan/i);
+
+    process.env.DB_USER = 'jamtara-app';
+    assert.throws(() => new JamtaraStore(), /hanya diizinkan/i);
+
+    process.env.DB_USER = 'root';
+    process.env.NODE_ENV = 'development';
+    assert.doesNotThrow(() => new JamtaraStore());
+  } finally {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
 
 function sessionFor(user, unlockedRooms = []) {
   return {
@@ -70,6 +128,10 @@ function sessionFor(user, unlockedRooms = []) {
 
 const lawyer = (id, extra = {}) => ({ id, name: id, role: 'PENGACARA', ...extra });
 const head = (id) => ({ id, name: id, role: 'KEPALA_PENGACARA' });
+const hashForTest = (password) => {
+  const salt = 'store-test-salt';
+  return `${salt}:${crypto.scryptSync(password, salt, 64).toString('hex')}`;
+};
 
 test('createMeetingRoom refuses to leak another host meeting details', async () => {
   const store = createStore({
@@ -148,6 +210,92 @@ test('hasRoomAccess follows lawyer_rooms.owner_id, not users.room_id', async () 
 
   // Kepala Pengacara bypasses room passwords.
   assert.equal(await store.hasRoomAccess(sessionFor(head('user-head')), 'room-101'), true);
+});
+
+test('enterRoom verifies owner password, persists unlocked access, and lets the head bypass', async () => {
+  const sessionUpdates = [];
+  const store = createStore({
+    rooms: [{
+      id: 'room-101',
+      name: 'Ruang Advokat Budi',
+      owner_id: 'user-budi',
+      room_password_hash: hashForTest('correct-room-password'),
+    }],
+    sessionUpdates,
+  });
+  const ownerSession = sessionFor(lawyer('user-budi', { room_id: 'room-elsewhere' }));
+
+  const wrongOwner = await store.enterRoom(
+    sessionFor(lawyer('user-other')),
+    'room-101',
+    'correct-room-password'
+  );
+  assert.equal(wrongOwner.ok, false);
+  assert.equal(wrongOwner.status, 403);
+
+  const rejected = await store.enterRoom(ownerSession, 'room-101', 'incorrect');
+  assert.equal(rejected.ok, false);
+  assert.equal(rejected.status, 403);
+  assert.equal(ownerSession.session.unlockedRooms.has('room-101'), false);
+
+  const accepted = await store.enterRoom(ownerSession, 'room-101', 'correct-room-password');
+  assert.equal(accepted.ok, true);
+  assert.equal(accepted.accessMode, 'PASSWORD_VERIFIED');
+  assert.equal(ownerSession.session.unlockedRooms.has('room-101'), true);
+  assert.deepEqual(sessionUpdates[0], {
+    unlockedRooms: '["room-101"]',
+    token: 'token-test',
+  });
+
+  const headSession = sessionFor(head('user-head'));
+  const bypass = await store.enterRoom(headSession, 'room-101');
+  assert.equal(bypass.ok, true);
+  assert.equal(bypass.accessMode, 'BYPASS_KEPALA_PENGACARA');
+  assert.equal(headSession.session.unlockedRooms.has('room-101'), true);
+});
+
+test('team performance report validates dates and maps row and total metrics', async () => {
+  const store = createStore({});
+  let queryValues;
+  store.queryWithTimeout = async (_sql, values) => {
+    queryValues = values;
+    return [[{
+      advocate_name: 'Advokat Budi',
+      advocate_title: 'Advokat Senior',
+      active_cases: '3',
+      completed_cases: '2',
+      document_count: '4',
+      hearing_count: '5',
+      work_log_count: '6',
+      total_hours: '12.5',
+      billable_hours: '9.5',
+      internal_hours: '3',
+    }], []];
+  };
+
+  const report = await store.getTeamPerformanceReport('2026-03-01', '2026-03-31');
+  assert.deepEqual(report.period, { start: '2026-03-01', end: '2026-03-31' });
+  assert.equal(report.rows[0].activeCases, 3);
+  assert.equal(report.rows[0].totalHours, 12.5);
+  assert.deepEqual(report.totals, {
+    activeCases: 3,
+    completedCases: 2,
+    documentCount: 4,
+    hearingCount: 5,
+    workLogCount: 6,
+    totalHours: 12.5,
+    billableHours: 9.5,
+    internalHours: 3,
+  });
+  assert.deepEqual(queryValues, [
+    '2026-03-01', '2026-03-31', '2026-03-01', '2026-03-31',
+    '2026-03-01', '2026-03-31', '2026-03-01', '2026-03-31',
+    '2026-03-01', '2026-03-31', '2026-03-01', '2026-03-31',
+  ]);
+  await assert.rejects(
+    store.getTeamPerformanceReport('2026-02-30', '2026-03-31'),
+    (error) => error instanceof Error && 'status' in error && error.status === 400
+  );
 });
 
 test('listMeetingRooms only returns a lawyer own meetings', async () => {

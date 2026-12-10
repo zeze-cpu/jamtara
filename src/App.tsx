@@ -9,6 +9,7 @@ import { LawyerWorkspace, type LawyerWorkspaceSection } from './components/Lawye
 import { HeadLawyerPanel } from './components/HeadLawyerPanel';
 import { MeetingRoom } from './components/MeetingRoom';
 import { LawyerShell } from './components/LawyerShell';
+import { HeadLawyerShell } from './components/HeadLawyerShell';
 import type {
   HeadOverview,
   LawyerRoomSummary,
@@ -262,14 +263,26 @@ export const App: React.FC = () => {
 
         {activeTab === 'workspace' && activeWorkspace && (
           user.role === 'KEPALA_PENGACARA' ? (
-            <LawyerWorkspace
+            <HeadLawyerShell
               user={user}
-              workspace={activeWorkspace}
-              onRefresh={refreshActiveWorkspace}
-              onOpenMeeting={() => setActiveTab('meeting')}
-              showPassBox={showRoomPasswordForm}
-              onPassBoxChange={setShowRoomPasswordForm}
-            />
+              activeTab="workspace"
+              activeWorkspaceName={`${activeWorkspace.room.roomNumber} · ${activeWorkspace.room.name}`}
+              onSelectTab={(tab) => {
+                setActiveTab(tab);
+                if (tab === 'directory' || tab === 'head-panel') void loadOfficeData(user);
+              }}
+              onLogout={handleLogout}
+              onOpenRoom={(roomId) => void enterRoomDirect(roomId)}
+            >
+              <LawyerWorkspace
+                user={user}
+                workspace={activeWorkspace}
+                onRefresh={refreshActiveWorkspace}
+                onOpenMeeting={() => setActiveTab('meeting')}
+                showPassBox={showRoomPasswordForm}
+                onPassBoxChange={setShowRoomPasswordForm}
+              />
+            </HeadLawyerShell>
           ) : (
             <LawyerShell
               user={user}

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { api } from '../services/api';
 import {
@@ -265,7 +265,7 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
     }
   };
 
-  const resetCaseForm = () => {
+  const resetCaseForm = useCallback(() => {
     setEditingCaseId(null);
     setCaseNumber('');
     setClientName('');
@@ -277,7 +277,7 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
     setDisputeValue('');
     setSummary('');
     setCaseError('');
-  };
+  }, []);
 
   const openEditCase = (caseItem: LegalCase) => {
     setEditingCaseId(caseItem.id);
@@ -317,11 +317,11 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
     }
   };
 
-  const closeCaseDialog = () => {
+  const closeCaseDialog = useCallback(() => {
     if (savingCase) return;
     setCreateCaseOpen(false);
     resetCaseForm();
-  };
+  }, [savingCase, resetCaseForm]);
 
   useEffect(() => {
     if (!createCaseOpen) return;
@@ -332,7 +332,7 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
 
     document.addEventListener('keydown', closeOnEscape);
     return () => document.removeEventListener('keydown', closeOnEscape);
-  }, [createCaseOpen, savingCase]);
+  }, [createCaseOpen, closeCaseDialog]);
 
   useEffect(() => {
     if (!deleteCaseTarget) return;
@@ -561,7 +561,7 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
     }
   };
 
-  const resetDocumentForm = () => {
+  const resetDocumentForm = useCallback(() => {
     setDocumentTitle('');
     setDocumentCaseId('');
     setDocumentType('');
@@ -572,13 +572,13 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
     setDocumentFile(null);
     setDocumentError('');
     if (documentFileInput.current) documentFileInput.current.value = '';
-  };
+  }, []);
 
-  const closeDocumentDialog = () => {
+  const closeDocumentDialog = useCallback(() => {
     if (savingDocument) return;
     setDocumentFormOpen(false);
     resetDocumentForm();
-  };
+  }, [savingDocument, resetDocumentForm]);
 
   useEffect(() => {
     if (!documentFormOpen) return;
@@ -589,7 +589,7 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
 
     document.addEventListener('keydown', closeOnEscape);
     return () => document.removeEventListener('keydown', closeOnEscape);
-  }, [documentFormOpen, savingDocument]);
+  }, [documentFormOpen, closeDocumentDialog]);
 
   const handleCreateDocument = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -793,7 +793,7 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
     }
   };
 
-  const resetHearingForm = () => {
+  const resetHearingForm = useCallback(() => {
     setHearingCaseId('');
     setHearingCaseNumber('');
     setHearingCourt('');
@@ -806,13 +806,13 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
     setHearingAttendees(['Klien']);
     setHearingNotes('');
     setHearingError('');
-  };
+  }, []);
 
-  const closeHearingDialog = () => {
+  const closeHearingDialog = useCallback(() => {
     if (savingHearing) return;
     setHearingFormOpen(false);
     resetHearingForm();
-  };
+  }, [savingHearing, resetHearingForm]);
 
   useEffect(() => {
     if (!hearingFormOpen) return;
@@ -821,7 +821,7 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
     };
     document.addEventListener('keydown', closeOnEscape);
     return () => document.removeEventListener('keydown', closeOnEscape);
-  }, [hearingFormOpen, savingHearing]);
+  }, [hearingFormOpen, closeHearingDialog]);
 
   const handleCreateHearing = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -862,7 +862,7 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
     }
   };
 
-  const closePasswordDialog = () => {
+  const closePasswordDialog = useCallback(() => {
     if (savingPassword) return;
     setCurrentRoomPass('');
     setNewRoomPass('');
@@ -870,7 +870,7 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
     setPasswordError('');
     setPasswordVisibility({ current: false, new: false, confirm: false });
     onPassBoxChange(false);
-  };
+  }, [savingPassword, onPassBoxChange]);
 
   useEffect(() => {
     if (!showPassBox) return;
@@ -881,7 +881,7 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
 
     document.addEventListener('keydown', closeOnEscape);
     return () => document.removeEventListener('keydown', closeOnEscape);
-  }, [showPassBox, savingPassword]);
+  }, [showPassBox, closePasswordDialog]);
 
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -920,6 +920,7 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
       {showWorkspaceSection && (
         <WorkspaceOverview
           workspace={workspace}
+          isHead={isHead}
           upcomingHearings={upcomingHearings}
           onOpenCases={() => openTab('cases')}
           onOpenDrafts={() => openTab('drafts')}

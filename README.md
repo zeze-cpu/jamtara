@@ -6,6 +6,7 @@ Aplikasi office terpadu untuk **Kantor Hukum Jamtara** yang menyediakan ruang ke
 
 ```text
 jamtara-2/
+├── .env.example       # Template konfigurasi lokal
 ├── database/
 │   └── jamtara_office.sql  # Skema MySQL/MariaDB
 ├── public/
@@ -43,6 +44,9 @@ jamtara-2/
 ## Menjalankan Aplikasi
 
 ```bash
+# Buat .env lokal dari contoh sebelum menjalankan API.
+cp .env.example .env
+
 # Mode development (API port 4000 + Vite web port 5173)
 npm run dev
 
@@ -51,20 +55,31 @@ npm run build
 npm start
 ```
 
+API membaca konfigurasi dari `.env`. Untuk Windows PowerShell, gunakan
+`Copy-Item .env.example .env` sebagai pengganti perintah `cp`.
+
 ## Pengguna dan konfigurasi
 
 Tidak ada kredensial bawaan yang dipublikasikan. Untuk database demo lokal yang masih kosong:
 
-1. Atur `SEED_DEMO_DATA=true` dan tujuh variabel sandi berikut di terminal aktif. Setiap sandi harus minimal 12 karakter:
+1. Atur `SEED_DEMO_DATA=true` dalam `.env` dan isi tujuh variabel sandi demo. Setiap sandi harus minimal 12 karakter:
    `DEMO_HEAD_PASSWORD`, `DEMO_BUDI_PASSWORD`, `DEMO_SARI_PASSWORD`, `DEMO_DIMAS_PASSWORD`,
    `DEMO_ROOM_101_PASSWORD`, `DEMO_ROOM_102_PASSWORD`, dan `DEMO_ROOM_103_PASSWORD`.
-2. Jalankan `npm run dev`. Seeder demo hanya aktif jika flag tersebut diberikan dan server bukan dalam mode produksi.
+2. Jalankan `npm run dev`. Seeder demo hanya aktif jika flag tersebut diberikan dan server bukan dalam mode produksi. Jangan memakai sandi contoh atau konfigurasi database lokal untuk produksi.
 
 Database yang sudah berisi pengguna tidak di-seed ulang. Jika database kosong tanpa konfigurasi demo, server berhenti dengan pesan yang menjelaskan penyebabnya.
 
-Untuk produksi, atur `NODE_ENV=production`, gunakan pengguna database khusus (bukan `root`) dengan `DB_PASSWORD`, dan isi `DB_HOST`, `DB_PORT`, serta `DB_NAME`. Jika frontend dan API memakai origin berbeda, atur `CORS_ORIGIN` ke daftar origin frontend yang diizinkan, dipisahkan koma.
+Untuk produksi, jalankan `npm start` (yang menetapkan `NODE_ENV=production`), gunakan pengguna database khusus (bukan `root`) dengan `DB_PASSWORD` yang tidak kosong, dan isi `DB_HOST`, `DB_PORT`, serta `DB_NAME`. Kredensial `root` atau password kosong hanya diizinkan saat `NODE_ENV=development`; API akan berhenti saat konfigurasi tersebut dipakai pada mode lain. Jika frontend dan API memakai origin berbeda, atur `CORS_ORIGIN` ke daftar origin frontend yang diizinkan, dipisahkan koma.
 
 Saat startup, server memastikan tabel tersedia dan menambahkan kolom sesi/host meeting yang belum ada. Sesi login berlaku 12 jam.
+
+## TURN untuk koneksi meeting
+
+Untuk koneksi WebRTC di balik NAT/firewall, siapkan coturn (direkomendasikan) atau provider yang kompatibel dengan kredensial REST coturn (`use-auth-secret`). Pada coturn, aktifkan `use-auth-secret`, set `static-auth-secret` sama dengan `TURN_SHARED_SECRET`, dan set `realm` ke domain TURN Anda. Atur `TURN_URLS` sebagai daftar URL `turn:`/`turns:` yang dipisahkan koma, misalnya `turn:turn.example.com:3478?transport=udp,turns:turn.example.com:5349?transport=tcp`. Buka port listener dan rentang relay yang dikonfigurasi pada firewall/server TURN.
+
+Rahasia shared hanya berada di API; browser menerima username dan kredensial HMAC sementara, berlaku 12 jam secara default (`TURN_CREDENTIAL_TTL_SECONDS`, maksimum 24 jam). Endpoint kredensial ICE memerlukan sesi login, dan responsnya tidak di-cache. Produksi harus menggunakan HTTPS agar kredensial sementara terlindungi saat dikirim ke browser.
+
+Saat TURN belum dikonfigurasi, aplikasi memakai `STUN_URLS` saja dan menampilkan peringatan di ruang meeting; koneksi media mungkin gagal untuk peserta di jaringan yang membatasi koneksi langsung. Kredensial sementara bukan pengganti firewall dan port relay yang harus dibuka pada server TURN. Jangan isi shared secret di kode frontend atau variabel `VITE_*`.
 
 ## Pembatas percobaan login
 

@@ -57,7 +57,6 @@ export const OfficeDirectory: React.FC<OfficeDirectoryProps> = ({
           <header className="flex flex-col gap-3 border-b border-white/[0.1] pb-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
             <div>
               <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.2em] text-[#E5BD69]">Ruang kerja <span className="px-1 text-white/30">/</span> Tim hukum</p>
-              <h1 className="font-serif-legal text-2xl font-semibold tracking-[-0.02em] text-white sm:text-3xl">Ruang Advokat</h1>
             </div>
             <div className="flex w-full shrink-0 items-center gap-2.5 rounded-lg border border-white/[0.1] bg-[#0C1C30] px-3 py-2 sm:w-auto">
               <UsersThree size={17} weight="duotone" className="text-[#E5BD69]" />
@@ -121,7 +120,7 @@ export const OfficeDirectory: React.FC<OfficeDirectoryProps> = ({
                         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[11px] text-white/55">
                           <span className="inline-flex items-center gap-1.5"><BriefcaseIcon size={14} className="text-[#53B8E7]" /><b className="font-semibold text-white/85">{room.caseCount}</b> perkara</span>
                           <span className="inline-flex items-center gap-1.5"><FileText size={14} className="text-[#E5BD69]" /><b className="font-semibold text-white/85">{room.draftCount}</b> berkas</span>
-                          <span className="inline-flex items-center gap-1.5"><Clock size={14} className="text-white/40" /><b className="font-semibold text-white/85">{room.totalBillableHours}</b> jam</span>
+                          <span className="inline-flex items-center gap-1.5"><Clock size={14} className="text-white/40" /><b className="font-semibold text-white/85">{room.totalBillableHours.toLocaleString('id-ID')}</b> jam tertagih</span>
                           {room.pendingReviewCount > 0 && <span className="rounded bg-[#9E1B1E]/25 px-2 py-1 font-semibold text-[#F09A9C]">{room.pendingReviewCount} review</span>}
                         </div>
                         <button type="button" onClick={() => onClickRoom(room)} className="inline-flex min-h-9 items-center justify-center gap-2 rounded-md bg-[#D4A039] px-3.5 text-xs font-semibold text-[#101A29] transition hover:bg-[#E5BD69] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#36B3E5] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0C1C30]">

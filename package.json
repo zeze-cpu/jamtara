@@ -5,19 +5,21 @@
   "type": "module",
   "description": "Aplikasi Office Kantor Hukum Jamtara - Ruang Kerja Pengacara, Supervisi Kepala Pengacara, dan Ruang Meeting Virtual",
   "scripts": {
-    "dev": "concurrently -n API,WEB -c blue,gold \"node server/index.mjs\" \"vite\"",
-    "dev:server": "node server/index.mjs",
-    "dev:web": "vite",
+    "dev": "cross-env NODE_ENV=development concurrently -n API,WEB -c blue,gold \"node server/index.mjs\" \"vite\"",
+    "dev:server": "cross-env NODE_ENV=development node server/index.mjs",
+    "dev:web": "cross-env NODE_ENV=development vite",
     "build": "vite build",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "npm run typecheck:web && npm run typecheck:server",
+    "typecheck:web": "tsc --noEmit",
+    "typecheck:server": "tsc -p server/tsconfig.json",
     "test": "node --test",
-    "start": "node server/index.mjs"
+    "start": "cross-env NODE_ENV=production node server/index.mjs"
   },
   "dependencies": {
     "@phosphor-icons/react": "^2.1.10",
     "cors": "^2.8.5",
+    "dotenv": "^18.0.10",
     "express": "^4.21.2",
-    "gsap": "^3.15.1",
     "lucide-react": "^0.468.0",
     "mysql2": "^3.26.1",
     "react": "^18.3.1",
@@ -26,10 +28,12 @@
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.0.0",
+    "@types/node": "^26.6.12",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",
     "concurrently": "^9.1.0",
+    "cross-env": "^10.1.0",
     "tailwindcss": "^4.0.0",
     "typescript": "^5.7.2",
     "vite": "^6.0.5"

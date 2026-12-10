@@ -1,0 +1,25 @@
+{
+  // Berkas server adalah JavaScript ESM murni (`.mjs`), bukan TypeScript.
+  // Konfigurasi terpisah ini membuat `tsc` ikut memeriksanya lewat `checkJs`,
+  // karena tsconfig akar hanya mencakup `src` (audit #7).
+  //
+  // `strict` sengaja dimatikan: kode ini tidak bertipe dan mengaktifkannya
+  // memunculkan ratusan galat tanpa nilai tambah sebanding. Yang diperiksa
+  // adalah kesalahan nyata yang tertangkap tanpa anotasi — nama yang tidak
+  // terdefinisi, properti yang salah ketik pada objek bertipe, dan bentuk
+  // argumen yang tidak cocok. Kontrak penting (mis. `DbPool`,
+  // `LoginGuardOptions`) didokumentasikan lewat JSDoc sehingga tetap dijaga.
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "strict": false,
+    "skipLibCheck": true,
+    "types": ["node"]
+  },
+  "include": ["**/*.mjs"]
+}
