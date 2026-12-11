@@ -1,5 +1,5 @@
 import React from 'react';
-import { Download, Eye, FileText, FolderOpen, Search, Send, ShieldCheck, UploadCloud } from 'lucide-react';
+import { Archive, Download, Eye, FileText, FolderOpen, Search, Send, ShieldCheck, UploadCloud } from 'lucide-react';
 import { DOC_TYPES } from '../../data/legalTemplates';
 import type { LegalDraft, RoomWorkspace } from '../../types/office';
 import { formatCaseDate } from './helpers';
@@ -41,6 +41,7 @@ interface DraftsTabProps {
   onCreateDraft: (event: React.FormEvent) => void;
   onDownloadDocument: (draft: LegalDraft) => void;
   onReviewDraft: (draftId: string, reviewStatus: LegalDraft["reviewStatus"]) => void;
+  onArchiveDraft: (draftId: string) => void;
   onOpenUpload: () => void;
   onInspectDocument: (draft: LegalDraft) => void;
 }
@@ -82,6 +83,7 @@ export const DraftsTab: React.FC<DraftsTabProps> = ({
   onCreateDraft,
   onDownloadDocument,
   onReviewDraft,
+  onArchiveDraft,
   onOpenUpload,
   onInspectDocument,
 }) => (
@@ -489,6 +491,16 @@ export const DraftsTab: React.FC<DraftsTabProps> = ({
                     >
                       Minta Revisi
                     </button>
+                    {d.reviewStatus === 'Disetujui' && (
+                      <button
+                        type="button"
+                        onClick={() => onArchiveDraft(d.id)}
+                        className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-[#D4A039]/45 bg-[#D4A039]/10 text-[#D4A039] hover:bg-[#D4A039]/20 text-xs font-semibold cursor-pointer"
+                      >
+                        <Archive className="h-3.5 w-3.5" />
+                        Arsipkan
+                      </button>
+                    )}
                   </div>
                 </div>
               )}

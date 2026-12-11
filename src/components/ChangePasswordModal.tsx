@@ -14,6 +14,7 @@ export interface PasswordVisibility {
 
 interface ChangePasswordModalProps {
   roomNumber: string;
+  accountMode?: boolean;
   currentRoomPass: string;
   setCurrentRoomPass: React.Dispatch<React.SetStateAction<string>>;
   newRoomPass: string;
@@ -34,6 +35,7 @@ interface ChangePasswordModalProps {
 
 export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
   roomNumber,
+  accountMode = false,
   currentRoomPass,
   setCurrentRoomPass,
   newRoomPass,
@@ -82,13 +84,12 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
               </div>
               <div className="mt-4 text-center">
                 <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#E5BD69]">
-                  Keamanan ruang kerja
+                  {accountMode ? 'Keamanan akun' : 'Keamanan ruang kerja'}
                 </p>
-                <h2 id="change-room-password-title" className="mt-1.5 font-serif-legal text-[28px] font-semibold leading-tight tracking-[-0.025em] sm:text-[31px]">
-                  Ubah Sandi
-                </h2>
                 <p id="change-room-password-description" className="mx-auto mt-2 max-w-[44ch] text-[13px] leading-5 text-slate-300/75">
-                  Perbarui sandi ruang {roomNumber} untuk menjaga keamanan akses.
+                  {accountMode
+                    ? 'Perbarui sandi login untuk menjaga keamanan akun.'
+                    : `Perbarui sandi ruang ${roomNumber} untuk menjaga keamanan akses.`}
                 </p>
               </div>
 

@@ -118,6 +118,20 @@ export class JamtaraStore {
        SET m.host_user_id = u.id
        WHERE m.host_user_id IS NULL`
     );
+
+    try {
+      await connection.query('SELECT archived_at FROM legal_drafts LIMIT 0');
+    } catch (err) {
+      if (err?.code !== 'ER_BAD_FIELD_ERROR') throw err;
+      await connection.query(
+        `ALTER TABLE \`legal_drafts\`
+         ADD COLUMN \`archived_at\` DATETIME NULL AFTER \`author_name\`,
+         ADD COLUMN \`archived_by\` VARCHAR(64) NULL AFTER \`archived_at\`,
+         ADD INDEX \`idx_drafts_archive\` (\`archived_at\`),
+         ADD CONSTRAINT \`fk_drafts_archived_by\`
+           FOREIGN KEY (\`archived_by\`) REFERENCES \`users\` (\`id\`) ON DELETE SET NULL`
+      );
+    }
   }
 
   async seedIfEmpty() {
@@ -413,6 +427,48 @@ export class JamtaraStore {
     };
   }
 
+  async changeAccountPassword(sessionInfo, currentPassword, newPassword) {
+    if (sessionInfo.user.role !== 'KEPALA_PENGACARA') {
+      return {
+        ok: false,
+        status: 403,
+        error: 'Hanya Kepala Pengacara yang dapat mengubah sandi akun.',
+      };
+    }
+
+    const [rows] = await this.pool.query(
+      'SELECT password_hash FROM users WHERE id = ? LIMIT 1',
+      [sessionInfo.user.id]
+    );
+    const user = rows[0];
+    if (!user) {
+      return { ok: false, status: 404, error: 'Akun tidak ditemukan.' };
+    }
+    if (!currentPassword || !verifySecret(String(currentPassword).trim(), user.password_hash)) {
+      return { ok: false, status: 400, error: 'Sandi saat ini tidak sesuai.' };
+    }
+
+    const password = String(newPassword || '').trim();
+    const meetsRequirements =
+      password.length >= 8 &&
+      /[A-Z]/.test(password) &&
+      /[a-z]/.test(password) &&
+      /[\d\W_]/.test(password);
+    if (!meetsRequirements) {
+      return {
+        ok: false,
+        status: 400,
+        error: 'Sandi baru harus minimal 8 karakter, memiliki huruf besar dan kecil, serta angka atau simbol.',
+      };
+    }
+
+    await this.pool.query('UPDATE users SET password_hash = ? WHERE id = ?', [
+      hashSecret(password),
+      sessionInfo.user.id,
+    ]);
+    return { ok: true };
+  }
+
   async getSession(token) {
     if (!token) return null;
     const [rows] = await this.queryWithTimeout(
@@ -463,8 +519,8 @@ export class JamtaraStore {
     const [rooms] = await this.queryWithTimeout(
       `SELECT r.*, u.name AS owner_name, u.title AS owner_title, u.nia AS owner_nia, u.avatar_color AS owner_avatar_color,
         (SELECT COUNT(*) FROM legal_cases c WHERE c.room_id = r.id) AS case_count,
-        (SELECT COUNT(*) FROM legal_drafts d WHERE d.room_id = r.id) AS draft_count,
-        (SELECT COUNT(*) FROM legal_drafts d WHERE d.room_id = r.id AND d.review_status = 'Menunggu Review') AS pending_review_count,
+        (SELECT COUNT(*) FROM legal_drafts d WHERE d.room_id = r.id AND d.archived_at IS NULL) AS draft_count,
+        (SELECT COUNT(*) FROM legal_drafts d WHERE d.room_id = r.id AND d.archived_at IS NULL AND d.review_status = 'Menunggu Review') AS pending_review_count,
         (SELECT COALESCE(SUM(w.hours), 0) FROM work_logs w WHERE w.room_id = r.id AND w.billable = 1) AS total_billable_hours
        FROM lawyer_rooms r
        JOIN users u ON u.id = r.owner_id
@@ -588,6 +644,7 @@ export class JamtaraStore {
        FROM legal_drafts d
        LEFT JOIN legal_document_details dd ON dd.draft_id = d.id
        WHERE d.room_id = ?
+         AND d.archived_at IS NULL
          AND (dd.access_level IS NULL OR dd.access_level != 'Khusus Kepala Pengacara' OR ? = 'KEPALA_PENGACARA')
        ORDER BY d.updated_at DESC`,
       [roomId, sessionInfo.user.role]
@@ -1051,6 +1108,96 @@ export class JamtaraStore {
     };
   }
 
+    async archiveDraft(sessionInfo, draftId) {
+      if (sessionInfo.user.role !== 'KEPALA_PENGACARA') {
+        return { ok: false, status: 403, error: 'Hanya Kepala Pengacara yang dapat mengarsipkan dokumen.' };
+      }
+      const [rows] = await this.pool.query(
+        'SELECT id, review_status, archived_at FROM legal_drafts WHERE id = ? LIMIT 1',
+        [draftId]
+      );
+      const draft = rows[0];
+      if (!draft) return { ok: false, status: 404, error: 'Dokumen tidak ditemukan.' };
+      if (draft.archived_at) return { ok: false, status: 409, error: 'Dokumen sudah berada di arsip.' };
+      if (draft.review_status !== 'Disetujui') {
+        return { ok: false, status: 409, error: 'Hanya dokumen yang telah disetujui yang dapat diarsipkan.' };
+      }
+
+      const [result] = await this.pool.query(
+        'UPDATE legal_drafts SET archived_at = NOW(), archived_by = ? WHERE id = ? AND archived_at IS NULL',
+        [sessionInfo.user.id, draftId]
+      );
+      if (result.affectedRows === 0) return { ok: false, status: 409, error: 'Dokumen gagal diarsipkan.' };
+      return { ok: true };
+    }
+
+    async restoreDraft(sessionInfo, draftId) {
+      if (sessionInfo.user.role !== 'KEPALA_PENGACARA') {
+        return { ok: false, status: 403, error: 'Hanya Kepala Pengacara yang dapat memulihkan dokumen.' };
+      }
+      const [result] = await this.pool.query(
+        'UPDATE legal_drafts SET archived_at = NULL, archived_by = NULL WHERE id = ? AND archived_at IS NOT NULL',
+        [draftId]
+      );
+      if (result.affectedRows === 0) {
+        return { ok: false, status: 404, error: 'Dokumen arsip tidak ditemukan.' };
+      }
+      return { ok: true };
+    }
+
+    async getArchive() {
+      const [documents] = await this.queryWithTimeout(
+        `SELECT d.*, r.name AS room_name, r.room_number,
+                c.case_number, c.client_name,
+                dd.document_number, dd.document_date, dd.description AS document_description,
+                dd.original_file_name, dd.file_size
+         FROM legal_drafts d
+         JOIN lawyer_rooms r ON r.id = d.room_id
+         LEFT JOIN legal_cases c ON c.id = d.case_id
+         LEFT JOIN legal_document_details dd ON dd.draft_id = d.id
+         WHERE d.archived_at IS NOT NULL
+         ORDER BY d.archived_at DESC`
+      );
+      const [summary] = await this.queryWithTimeout(
+        `SELECT
+           (SELECT COUNT(*) FROM legal_drafts WHERE archived_at IS NOT NULL) AS total_archived,
+           (SELECT COUNT(*) FROM legal_drafts WHERE archived_at IS NOT NULL AND review_status = 'Disetujui') AS available_for_review,
+           (SELECT COUNT(*) FROM legal_drafts WHERE archived_at IS NULL) AS active_documents,
+           (SELECT COALESCE(SUM(dd.file_size), 0)
+            FROM legal_drafts d
+            JOIN legal_document_details dd ON dd.draft_id = d.id
+            WHERE d.archived_at IS NOT NULL) AS storage_bytes`
+      );
+
+      return {
+        documents: documents.map((document) => ({
+          id: document.id,
+          roomId: document.room_id,
+          roomName: document.room_name,
+          roomNumber: document.room_number,
+          caseId: document.case_id,
+          caseNumber: document.case_number || '',
+          clientName: document.client_name || '',
+          title: document.title,
+          docType: document.doc_type,
+          reviewStatus: document.review_status,
+          authorName: document.author_name,
+          archivedAt: document.archived_at,
+          documentNumber: document.document_number ?? undefined,
+          documentDate: document.document_date ?? undefined,
+          description: document.document_description ?? undefined,
+          fileName: document.original_file_name ?? undefined,
+          fileSize: document.file_size == null ? undefined : Number(document.file_size),
+          content: document.content,
+          legalBasis: document.legal_basis,
+        })),
+        totalArchived: Number(summary[0].total_archived),
+        availableForReview: Number(summary[0].available_for_review),
+        activeDocuments: Number(summary[0].active_documents),
+        storageBytes: Number(summary[0].storage_bytes),
+      };
+    }
+
   async listNotifications(userId) {
     const [rows] = await this.pool.query(
       `SELECT n.id, n.type, n.title, n.message, n.entity_id, n.room_id, n.is_read, n.created_at,
@@ -1175,8 +1322,8 @@ export class JamtaraStore {
     const [rooms] = await this.queryWithTimeout(
       `SELECT r.id, r.room_number, r.name, r.division, u.name AS owner_name, u.title AS owner_title,
         (SELECT COUNT(*) FROM legal_cases c WHERE c.room_id = r.id) AS case_count,
-        (SELECT COUNT(*) FROM legal_drafts d WHERE d.room_id = r.id) AS draft_count,
-        (SELECT COUNT(*) FROM legal_drafts d WHERE d.room_id = r.id AND d.review_status = 'Menunggu Review') AS pending_review_count,
+        (SELECT COUNT(*) FROM legal_drafts d WHERE d.room_id = r.id AND d.archived_at IS NULL) AS draft_count,
+        (SELECT COUNT(*) FROM legal_drafts d WHERE d.room_id = r.id AND d.archived_at IS NULL AND d.review_status = 'Menunggu Review') AS pending_review_count,
         (SELECT COALESCE(SUM(w.hours), 0) FROM work_logs w WHERE w.room_id = r.id AND w.billable = 1) AS total_billable_hours
        FROM lawyer_rooms r
        JOIN users u ON u.id = r.owner_id
@@ -1186,15 +1333,16 @@ export class JamtaraStore {
     const [totals] = await this.queryWithTimeout(
       `SELECT
         (SELECT COUNT(*) FROM legal_cases) AS total_cases,
-        (SELECT COUNT(*) FROM legal_drafts) AS total_drafts,
-        (SELECT COUNT(*) FROM legal_drafts WHERE review_status = 'Menunggu Review') AS pending_review_count`
+        (SELECT COUNT(*) FROM legal_drafts WHERE archived_at IS NULL) AS total_drafts,
+        (SELECT COUNT(*) FROM legal_drafts WHERE archived_at IS NULL AND review_status = 'Menunggu Review') AS pending_review_count`
     );
 
     const [pendingDrafts] = await this.queryWithTimeout(
       `SELECT d.*, r.name AS room_name, r.room_number
        FROM legal_drafts d
        JOIN lawyer_rooms r ON r.id = d.room_id
-       WHERE d.review_status IN ('Menunggu Review', 'Revisi')
+       WHERE d.archived_at IS NULL
+         AND d.review_status IN ('Menunggu Review', 'Revisi')
        ORDER BY d.updated_at DESC`
     );
 

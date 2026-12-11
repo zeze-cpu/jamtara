@@ -139,7 +139,7 @@ export const MeetingLobby: React.FC<MeetingLobbyProps> = ({
             onClick={onLeaveMeeting}
             className="w-full rounded-lg border border-white/[0.12] py-2.5 text-xs font-medium text-white/55 transition hover:bg-white/[0.05] hover:text-white"
           >
-            Kembali ke Denah Kantor
+            Kembali
           </button>
         </div>
       </div>

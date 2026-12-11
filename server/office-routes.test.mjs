@@ -102,6 +102,80 @@ test('room entry requires a session and returns workspace only after password ve
   });
 });
 
+test('head account password route validates role and forwards password changes', async () => {
+  let received;
+  const store = {
+    changeAccountPassword: async (session, currentPassword, newPassword) => {
+      received = { session, currentPassword, newPassword };
+      return { ok: true };
+    },
+  };
+
+  await withOfficeServer(store, '', async (baseUrl) => {
+    const denied = await requestJson(baseUrl, '/auth/change-password', {
+      method: 'POST',
+      headers: { 'X-Test-Role': 'PENGACARA' },
+      body: { currentPassword: 'OldPassword1!', newPassword: 'NewPassword2!' },
+    });
+
+    test('archive routes enforce head lawyer authorization and delegate archive actions', async () => {
+      const calls = [];
+      const store = {
+        getArchive: async () => ({ documents: [], totalArchived: 0 }),
+        archiveDraft: async (session, draftId) => {
+          calls.push(['archive', session.user.role, draftId]);
+          return { ok: true };
+        },
+        restoreDraft: async (session, draftId) => {
+          calls.push(['restore', session.user.role, draftId]);
+          return { ok: true };
+        },
+      };
+
+      await withOfficeServer(store, '', async (baseUrl) => {
+        const denied = await requestJson(baseUrl, '/head/archive', {
+          headers: { 'X-Test-Role': 'PENGACARA' },
+        });
+        assert.equal(denied.response.status, 403);
+
+        const archive = await requestJson(baseUrl, '/head/archive', {
+          headers: { 'X-Test-Role': 'KEPALA_PENGACARA' },
+        });
+        assert.equal(archive.response.status, 200);
+        assert.equal(archive.data.archive.totalArchived, 0);
+
+        const archived = await requestJson(baseUrl, '/drafts/draft-1/archive', {
+          method: 'POST',
+          headers: { 'X-Test-Role': 'KEPALA_PENGACARA' },
+        });
+        assert.equal(archived.response.status, 200);
+
+        const restored = await requestJson(baseUrl, '/drafts/draft-1/restore', {
+          method: 'POST',
+          headers: { 'X-Test-Role': 'KEPALA_PENGACARA' },
+        });
+        assert.equal(restored.response.status, 200);
+        assert.deepEqual(calls, [
+          ['archive', 'KEPALA_PENGACARA', 'draft-1'],
+          ['restore', 'KEPALA_PENGACARA', 'draft-1'],
+        ]);
+      });
+    });
+    assert.equal(denied.response.status, 403);
+    assert.equal(received, undefined);
+
+    const accepted = await requestJson(baseUrl, '/auth/change-password', {
+      method: 'POST',
+      headers: { 'X-Test-Role': 'KEPALA_PENGACARA' },
+      body: { currentPassword: 'OldPassword1!', newPassword: 'NewPassword2!' },
+    });
+    assert.equal(accepted.response.status, 200);
+    assert.equal(accepted.data.ok, true);
+    assert.equal(received.currentPassword, 'OldPassword1!');
+    assert.equal(received.newPassword, 'NewPassword2!');
+  });
+});
+
 test('draft route blocks locked rooms and validates the required fields', async () => {
   let allowed = false;
   let savedDraft;

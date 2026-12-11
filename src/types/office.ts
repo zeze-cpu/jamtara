@@ -67,6 +67,37 @@ export interface LegalDraft {
   description?: string;
   fileName?: string;
   fileSize?: number;
+  archivedAt?: string;
+}
+
+export interface ArchivedDocument {
+  id: string;
+  roomId: string;
+  roomName: string;
+  roomNumber: string;
+  caseId: string | null;
+  caseNumber: string;
+  clientName: string;
+  title: string;
+  docType: string;
+  reviewStatus: LegalDraft['reviewStatus'];
+  authorName: string;
+  archivedAt: string;
+  documentNumber?: string;
+  documentDate?: string;
+  description?: string;
+  fileName?: string;
+  fileSize?: number;
+  content?: string;
+  legalBasis?: string;
+}
+
+export interface ArchiveOverview {
+  documents: ArchivedDocument[];
+  totalArchived: number;
+  availableForReview: number;
+  activeDocuments: number;
+  storageBytes: number;
 }
 
 export interface WorkLog {

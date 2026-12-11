@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @source "./components/HeadLawyerPanel.tsx";
 @source "./components/HeadLawyerShell.tsx";
+@source "./components/ArchivePage.tsx";
 @source "./components/OfficeDirectory.tsx";
 
 @layer base {

@@ -8,7 +8,7 @@ import {
 import { JamtaraCrest } from './JamtaraCrest';
 import type { UserProfile } from '../types/office';
 
-export type ActiveTab = 'directory' | 'workspace' | 'head-panel' | 'meeting';
+export type ActiveTab = 'directory' | 'workspace' | 'head-panel' | 'meeting' | 'archive';
 
 interface TopNavbarProps {
   user: UserProfile;

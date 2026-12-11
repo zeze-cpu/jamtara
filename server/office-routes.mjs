@@ -6,6 +6,26 @@ import express from 'express';
 export function createOfficeRouter({ store, requireAuth, documentUploadDir }) {
   const router = express.Router();
 
+  router.post('/auth/change-password', requireAuth, async (req, res, next) => {
+    try {
+      if (req.sessionInfo.user.role !== 'KEPALA_PENGACARA') {
+        return res.status(403).json({ error: 'Hanya Kepala Pengacara yang dapat mengubah sandi akun.' });
+      }
+      const { currentPassword, newPassword } = req.body || {};
+      const result = await store.changeAccountPassword(
+        req.sessionInfo,
+        currentPassword,
+        newPassword
+      );
+      if (!result.ok) {
+        return res.status(result.status).json({ error: result.error });
+      }
+      res.json({ ok: true, message: 'Sandi akun berhasil diperbarui.' });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   router.post('/rooms/:roomId/enter', requireAuth, async (req, res, next) => {
     try {
       const { roomId } = req.params;
@@ -21,6 +41,38 @@ export function createOfficeRouter({ store, requireAuth, documentUploadDir }) {
         message: result.message,
         workspace,
       });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/head/archive', requireAuth, async (req, res, next) => {
+    try {
+      if (req.sessionInfo.user.role !== 'KEPALA_PENGACARA') {
+        return res.status(403).json({ error: 'Hanya Kepala Pengacara yang dapat mengakses arsip dokumen.' });
+      }
+      const archive = await store.getArchive();
+      res.json({ archive });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/drafts/:draftId/archive', requireAuth, async (req, res, next) => {
+    try {
+      const result = await store.archiveDraft(req.sessionInfo, req.params.draftId);
+      if (!result.ok) return res.status(result.status).json({ error: result.error });
+      res.json({ ok: true });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/drafts/:draftId/restore', requireAuth, async (req, res, next) => {
+    try {
+      const result = await store.restoreDraft(req.sessionInfo, req.params.draftId);
+      if (!result.ok) return res.status(result.status).json({ error: result.error });
+      res.json({ ok: true });
     } catch (err) {
       next(err);
     }

@@ -4,7 +4,16 @@ import test from 'node:test';
 import { JamtaraStore } from './store.mjs';
 
 // Minimal in-memory stand-in for the mysql2 pool, covering tested store paths.
-function createFakePool({ meetings = [], rooms = [], invites = [], sessionUpdates = [] } = {}) {
+function createFakePool({
+  meetings = [],
+  rooms = [],
+  users = [],
+  drafts = [],
+  cases = [],
+  documentDetails = [],
+  invites = [],
+  sessionUpdates = [],
+} = {}) {
   const pool = {
     async query(sqlOrConfig, maybeValues) {
       const sql = typeof sqlOrConfig === 'string' ? sqlOrConfig : sqlOrConfig.sql;
@@ -40,6 +49,70 @@ function createFakePool({ meetings = [], rooms = [], invites = [], sessionUpdate
       }
       if (normalized.startsWith('SELECT * FROM lawyer_rooms WHERE id = ? LIMIT 1')) {
         return [rooms.filter((r) => r.id === values[0])];
+      }
+      if (normalized.startsWith('SELECT password_hash FROM users WHERE id = ? LIMIT 1')) {
+        return [users.filter((u) => u.id === values[0]).map((u) => ({ password_hash: u.password_hash }))];
+      }
+      if (normalized.startsWith('UPDATE users SET password_hash = ? WHERE id = ?')) {
+        const user = users.find((candidate) => candidate.id === values[1]);
+        if (user) user.password_hash = values[0];
+        return [{ affectedRows: user ? 1 : 0 }];
+      }
+      if (normalized.startsWith('SELECT id, review_status, archived_at FROM legal_drafts')) {
+        return [drafts.filter((draft) => draft.id === values[0]).map((draft) => ({
+          id: draft.id,
+          review_status: draft.review_status,
+          archived_at: draft.archived_at,
+        }))];
+      }
+      if (normalized.startsWith('UPDATE legal_drafts SET archived_at = NOW()')) {
+        const draft = drafts.find((candidate) => candidate.id === values[1] && !candidate.archived_at);
+        if (draft) {
+          draft.archived_at = '2026-12-11 12:00:00';
+          draft.archived_by = values[0];
+        }
+        return [{ affectedRows: draft ? 1 : 0 }];
+      }
+      if (normalized.startsWith('UPDATE legal_drafts SET archived_at = NULL')) {
+        const draft = drafts.find((candidate) => candidate.id === values[0] && candidate.archived_at);
+        if (draft) {
+          draft.archived_at = null;
+          draft.archived_by = null;
+        }
+        return [{ affectedRows: draft ? 1 : 0 }];
+      }
+      if (normalized.startsWith('SELECT d.*, r.name AS room_name')) {
+        const rows = drafts.filter((draft) => draft.archived_at).map((draft) => {
+          const room = rooms.find((candidate) => candidate.id === draft.room_id) || {};
+          const caseItem = cases.find((candidate) => candidate.id === draft.case_id) || {};
+          const details = documentDetails.find((candidate) => candidate.draft_id === draft.id) || {};
+          return {
+            ...draft,
+            room_name: room.name,
+            room_number: room.room_number,
+            case_number: caseItem.case_number,
+            client_name: caseItem.client_name,
+            document_number: details.document_number,
+            document_date: details.document_date,
+            document_description: details.description,
+            original_file_name: details.original_file_name,
+            file_size: details.file_size,
+          };
+        });
+        return [rows];
+      }
+      if (normalized.startsWith('SELECT (SELECT COUNT(*) FROM legal_drafts WHERE archived_at IS NOT NULL')) {
+        const archived = drafts.filter((draft) => draft.archived_at);
+        const storageBytes = archived.reduce((total, draft) => {
+          const details = documentDetails.find((candidate) => candidate.draft_id === draft.id);
+          return total + (details?.file_size || 0);
+        }, 0);
+        return [[{
+          total_archived: archived.length,
+          available_for_review: archived.filter((draft) => draft.review_status === 'Disetujui').length,
+          active_documents: drafts.filter((draft) => !draft.archived_at).length,
+          storage_bytes: storageBytes,
+        }]];
       }
       if (normalized.startsWith('SELECT owner_id FROM lawyer_rooms')) {
         return [rooms.filter((r) => r.id === values[0]).map((r) => ({ owner_id: r.owner_id }))];
@@ -252,6 +325,103 @@ test('enterRoom verifies owner password, persists unlocked access, and lets the 
   assert.equal(bypass.ok, true);
   assert.equal(bypass.accessMode, 'BYPASS_KEPALA_PENGACARA');
   assert.equal(headSession.session.unlockedRooms.has('room-101'), true);
+});
+
+test('changeAccountPassword validates the current password and updates only the head account', async () => {
+  const users = [{
+    id: 'user-head',
+    password_hash: hashForTest('OldPassword1!'),
+  }];
+  const store = createStore({ users });
+  const headSession = sessionFor(head('user-head'));
+
+  const wrongCurrent = await store.changeAccountPassword(
+    headSession,
+    'WrongPassword1!',
+    'NewPassword2!'
+  );
+  assert.equal(wrongCurrent.ok, false);
+  assert.equal(wrongCurrent.status, 400);
+
+  const weakNew = await store.changeAccountPassword(
+    headSession,
+    'OldPassword1!',
+    'password'
+  );
+  assert.equal(weakNew.ok, false);
+  assert.equal(weakNew.status, 400);
+
+  const updated = await store.changeAccountPassword(
+    headSession,
+    'OldPassword1!',
+    'NewPassword2!'
+  );
+  assert.equal(updated.ok, true);
+  const oldPasswordRejected = await store.changeAccountPassword(
+    headSession,
+    'OldPassword1!',
+    'AnotherPassword3!'
+  );
+  assert.equal(oldPasswordRejected.ok, false);
+  assert.equal(
+    (await store.changeAccountPassword(headSession, 'NewPassword2!', 'AnotherPassword3!')).ok,
+    true
+  );
+
+  const denied = await store.changeAccountPassword(
+    sessionFor(lawyer('user-lawyer')),
+    'OldPassword1!',
+    'NewPassword2!'
+  );
+  assert.equal(denied.ok, false);
+  assert.equal(denied.status, 403);
+});
+
+test('archiveDraft persists archive state and restore makes the document active again', async () => {
+  const drafts = [{
+    id: 'draft-approved',
+    room_id: 'room-101',
+    case_id: 'case-1',
+    title: 'Surat Gugatan',
+    doc_type: 'Gugatan',
+    legal_basis: '',
+    content: 'Isi',
+    evidence_list: '',
+    review_status: 'Disetujui',
+    head_lawyer_note: '',
+    author_name: 'Advokat',
+    archived_at: null,
+    archived_by: null,
+  }];
+  const store = createStore({
+    drafts,
+    rooms: [{ id: 'room-101', name: 'Ruang Litigasi', room_number: 'R-101' }],
+    cases: [{ id: 'case-1', case_number: '001/PDT', client_name: 'Klien' }],
+    documentDetails: [{ draft_id: 'draft-approved', file_size: 2048 }],
+  });
+  const headSession = sessionFor(head('user-head'));
+
+  const denied = await store.archiveDraft(sessionFor(lawyer('user-lawyer')), 'draft-approved');
+  assert.equal(denied.ok, false);
+  assert.equal(denied.status, 403);
+  assert.equal(drafts[0].archived_at, null);
+
+  const archived = await store.archiveDraft(headSession, 'draft-approved');
+  assert.equal(archived.ok, true);
+  assert.equal(drafts[0].archived_by, 'user-head');
+  assert.ok(drafts[0].archived_at);
+
+  const archive = await store.getArchive();
+  assert.equal(archive.totalArchived, 1);
+  assert.equal(archive.activeDocuments, 0);
+  assert.equal(archive.storageBytes, 2048);
+  assert.equal(archive.documents[0].title, 'Surat Gugatan');
+
+  const restored = await store.restoreDraft(headSession, 'draft-approved');
+  assert.equal(restored.ok, true);
+  assert.equal(drafts[0].archived_at, null);
+  assert.equal(drafts[0].archived_by, null);
+  assert.equal((await store.getArchive()).totalArchived, 0);
 });
 
 test('team performance report validates dates and maps row and total metrics', async () => {

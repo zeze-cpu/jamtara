@@ -1,5 +1,6 @@
 import type {
   HeadOverview,
+  ArchiveOverview,
   CourtHearing,
   LegalCase,
   LegalDraft,
@@ -78,6 +79,12 @@ export const api = {
   },
   logout() {
     return request<{ ok: boolean }>('/api/auth/logout', { method: 'POST' });
+  },
+  changeAccountPassword(currentPassword: string, newPassword: string) {
+    return request<{ ok: boolean; message: string }>('/api/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify({ currentPassword, newPassword }),
+    });
   },
   getRooms() {
     return request<{ rooms: LawyerRoomSummary[] }>('/api/rooms');
@@ -188,6 +195,19 @@ export const api = {
   },
   getHeadOverview() {
     return request<{ overview: HeadOverview }>('/api/head/overview');
+  },
+  getArchive() {
+    return request<{ archive: ArchiveOverview }>('/api/head/archive');
+  },
+  archiveDraft(draftId: string) {
+    return request<{ ok: boolean }>(`/api/drafts/${encodeURIComponent(draftId)}/archive`, {
+      method: 'POST',
+    });
+  },
+  restoreDraft(draftId: string) {
+    return request<{ ok: boolean }>(`/api/drafts/${encodeURIComponent(draftId)}/restore`, {
+      method: 'POST',
+    });
   },
   getTeamPerformanceReport(start: string, end: string) {
     const params = new URLSearchParams({ start, end });

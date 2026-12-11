@@ -73,7 +73,6 @@ export const OfficeDirectory: React.FC<OfficeDirectoryProps> = ({
                 </span>
                 <div>
                   <h2 className="text-sm font-semibold text-white">Daftar ruang kerja</h2>
-                  <p className="mt-0.5 text-[10px] text-white/40">Pantau perkara dan berkas seluruh tim</p>
                 </div>
               </div>
               <label className="relative block w-full sm:max-w-xs">

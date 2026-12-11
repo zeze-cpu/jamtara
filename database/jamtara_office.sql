@@ -69,12 +69,16 @@ CREATE TABLE IF NOT EXISTS `legal_drafts` (
   `review_status` ENUM('Draft', 'Menunggu Review', 'Disetujui', 'Revisi') NOT NULL DEFAULT 'Draft',
   `head_lawyer_note` TEXT NOT NULL,
   `author_name` VARCHAR(160) NOT NULL,
+  `archived_at` DATETIME NULL,
+  `archived_by` VARCHAR(64) NULL,
   `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `idx_drafts_room` (`room_id`),
   KEY `idx_drafts_case` (`case_id`),
+  KEY `idx_drafts_archive` (`archived_at`),
   CONSTRAINT `fk_drafts_room` FOREIGN KEY (`room_id`) REFERENCES `lawyer_rooms` (`id`) ON DELETE CASCADE,
-  CONSTRAINT `fk_drafts_case` FOREIGN KEY (`case_id`) REFERENCES `legal_cases` (`id`) ON DELETE SET NULL
+  CONSTRAINT `fk_drafts_case` FOREIGN KEY (`case_id`) REFERENCES `legal_cases` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `fk_drafts_archived_by` FOREIGN KEY (`archived_by`) REFERENCES `users` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `legal_document_details` (

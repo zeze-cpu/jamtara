@@ -7,6 +7,7 @@ import { OfficeDirectory } from './components/OfficeDirectory';
 import { RoomPasswordModal } from './components/RoomPasswordModal';
 import { LawyerWorkspace, type LawyerWorkspaceSection } from './components/LawyerWorkspace';
 import { HeadLawyerPanel } from './components/HeadLawyerPanel';
+import { ArchivePage } from './components/ArchivePage';
 import { MeetingRoom } from './components/MeetingRoom';
 import { LawyerShell } from './components/LawyerShell';
 import { HeadLawyerShell } from './components/HeadLawyerShell';
@@ -323,6 +324,18 @@ export const App: React.FC = () => {
               if (tab === 'directory' || tab === 'head-panel') loadOfficeData(user);
             }}
             onLogout={handleLogout}
+          />
+        )}
+
+        {activeTab === 'archive' && user.role === 'KEPALA_PENGACARA' && (
+          <ArchivePage
+            user={user}
+            onSelectTab={(tab) => {
+              setActiveTab(tab);
+              if (tab === 'directory' || tab === 'head-panel') void loadOfficeData(user);
+            }}
+            onLogout={handleLogout}
+            onEnterRoomDirectly={(roomId) => void enterRoomDirect(roomId)}
           />
         )}
 

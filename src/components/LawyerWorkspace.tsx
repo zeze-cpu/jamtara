@@ -672,6 +672,16 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
     }
   };
 
+  const handleArchiveDraft = async (draftId: string) => {
+    try {
+      await api.archiveDraft(draftId);
+      await onRefresh();
+      notify('Dokumen selesai dipindahkan ke arsip.');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Dokumen gagal diarsipkan.');
+    }
+  };
+
   const exportVisibleReportCsv = () => {
     const rows: unknown[][] = [];
     if (isHead && reportScope === 'team') {
@@ -1109,6 +1119,7 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
           onCreateDraft={handleCreateDraft}
           onDownloadDocument={(draft) => void handleDownloadDocument(draft)}
           onReviewDraft={(draftId, reviewStatus) => void handleReviewDraft(draftId, reviewStatus)}
+          onArchiveDraft={(draftId) => void handleArchiveDraft(draftId)}
           onOpenUpload={() => {
             resetDocumentForm();
             setDocumentFormOpen(true);

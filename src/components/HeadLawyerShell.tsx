@@ -1,9 +1,11 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   CaretDown,
   CaretUp,
+  Archive,
   House,
   List,
+  LockKey,
   Power,
   UsersThree,
   VideoCamera,
@@ -17,10 +19,12 @@ import { useSidebar } from '../hooks/useSidebar';
 import { initials } from '../utils/initials';
 import { ModalBackdrop } from './shell/ModalBackdrop';
 import { NotificationPopover } from './shell/NotificationPopover';
+import { ChangePasswordModal } from './ChangePasswordModal';
+import { api } from '../services/api';
 
 interface HeadLawyerShellProps {
   user: UserProfile;
-  activeTab: 'head-panel' | 'directory' | 'meeting' | 'workspace';
+  activeTab: 'head-panel' | 'directory' | 'meeting' | 'workspace' | 'archive';
   activeWorkspaceName?: string;
   onSelectTab: (tab: ActiveTab) => void;
   onLogout: () => void;
@@ -45,10 +49,172 @@ export const HeadLawyerShell: React.FC<HeadLawyerShellProps> = ({
   } = useSidebar();
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
+  const [accountPasswordOpen, setAccountPasswordOpen] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [passwordVisibility, setPasswordVisibility] = useState({
+    current: false,
+    new: false,
+    confirm: false,
+  });
+  const [passwordError, setPasswordError] = useState('');
+  const [savingPassword, setSavingPassword] = useState(false);
+  const [passwordNotice, setPasswordNotice] = useState('');
+  const [isMobile, setIsMobile] = useState(() => window.matchMedia('(max-width: 1023px)').matches);
+  const sidebarRef = useRef<HTMLElement>(null);
+  const navigationTriggerRef = useRef<HTMLButtonElement>(null);
+  const mobileNavWasOpenRef = useRef(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
 
   useDismissable(profileMenuOpen, profileMenuRef, () => setProfileMenuOpen(false));
   useEscapeToClose(logoutConfirmOpen, () => setLogoutConfirmOpen(false));
+  useEscapeToClose(accountPasswordOpen, () => {
+    if (!savingPassword) setAccountPasswordOpen(false);
+  });
+
+  useEffect(() => {
+    const mediaQuery = window.matchMedia('(max-width: 1023px)');
+    const updateIsMobile = () => setIsMobile(mediaQuery.matches);
+    updateIsMobile();
+    mediaQuery.addEventListener('change', updateIsMobile);
+    return () => mediaQuery.removeEventListener('change', updateIsMobile);
+  }, []);
+
+  useEffect(() => {
+    const sidebar = sidebarRef.current;
+    if (sidebar) {
+      sidebar.inert = isMobile && !mobileNavOpen;
+    }
+  }, [isMobile, mobileNavOpen]);
+
+  useEffect(() => {
+    if (!isMobile) {
+      mobileNavWasOpenRef.current = false;
+      return;
+    }
+
+    if (!mobileNavOpen) {
+      if (mobileNavWasOpenRef.current) {
+        navigationTriggerRef.current?.focus();
+      }
+      mobileNavWasOpenRef.current = false;
+      return;
+    }
+
+    mobileNavWasOpenRef.current = true;
+    const sidebar = sidebarRef.current;
+    if (!sidebar) return;
+
+    const focusableSelector = [
+      'a[href]',
+      'button:not([disabled])',
+      'input:not([disabled])',
+      'select:not([disabled])',
+      'textarea:not([disabled])',
+      '[tabindex]:not([tabindex="-1"])',
+    ].join(',');
+
+    const focusFrame = window.requestAnimationFrame(() => {
+      sidebar.querySelector<HTMLElement>(focusableSelector)?.focus();
+    });
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setMobileNavOpen(false);
+        return;
+      }
+      if (event.key !== 'Tab') return;
+
+      const focusableElements = Array.from(
+        sidebar.querySelectorAll<HTMLElement>(focusableSelector)
+      ).filter((element) => !element.hasAttribute('disabled') && element.offsetParent !== null);
+      if (focusableElements.length === 0) {
+        event.preventDefault();
+        sidebar.focus();
+        return;
+      }
+
+      const firstElement = focusableElements[0];
+      const lastElement = focusableElements[focusableElements.length - 1];
+      if (!sidebar.contains(document.activeElement)) {
+        event.preventDefault();
+        (event.shiftKey ? lastElement : firstElement).focus();
+      } else if (event.shiftKey && document.activeElement === firstElement) {
+        event.preventDefault();
+        lastElement.focus();
+      } else if (!event.shiftKey && document.activeElement === lastElement) {
+        event.preventDefault();
+        firstElement.focus();
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.cancelAnimationFrame(focusFrame);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isMobile, mobileNavOpen, setMobileNavOpen]);
+
+  const passwordRequirements = [
+    { label: 'Minimal 8 karakter', met: newPassword.trim().length >= 8 },
+    { label: 'Huruf besar', met: /[A-Z]/.test(newPassword) },
+    { label: 'Huruf kecil', met: /[a-z]/.test(newPassword) },
+    { label: 'Angka atau simbol', met: /[\d\W_]/.test(newPassword) },
+  ];
+  const passwordStrength = passwordRequirements.filter((requirement) => requirement.met).length;
+  const passwordStrengthLabel = passwordStrength === 0
+    ? 'Belum diisi'
+    : passwordStrength === 4
+      ? 'Kuat'
+      : passwordStrength >= 2
+        ? 'Sedang'
+        : 'Lemah';
+  const passwordStrengthColor = passwordStrength === 4
+    ? 'bg-emerald-400'
+    : passwordStrength >= 2
+      ? 'bg-[#E5BD69]'
+      : 'bg-rose-400';
+
+  const resetAccountPassword = () => {
+    setCurrentPassword('');
+    setNewPassword('');
+    setConfirmPassword('');
+    setPasswordError('');
+    setPasswordVisibility({ current: false, new: false, confirm: false });
+  };
+
+  const closeAccountPassword = () => {
+    if (savingPassword) return;
+    setAccountPasswordOpen(false);
+    resetAccountPassword();
+  };
+
+  const handleChangeAccountPassword = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setPasswordError('');
+    if (!passwordRequirements.every((requirement) => requirement.met)) {
+      setPasswordError('Sandi baru belum memenuhi semua ketentuan.');
+      return;
+    }
+    if (newPassword.trim() !== confirmPassword.trim()) {
+      setPasswordError('Konfirmasi sandi belum sama.');
+      return;
+    }
+
+    setSavingPassword(true);
+    try {
+      await api.changeAccountPassword(currentPassword.trim(), newPassword.trim());
+      setAccountPasswordOpen(false);
+      resetAccountPassword();
+      setPasswordNotice('Sandi akun berhasil diperbarui.');
+    } catch (err) {
+      setPasswordError(err instanceof Error ? err.message : 'Gagal mengubah sandi akun.');
+    } finally {
+      setSavingPassword(false);
+    }
+  };
 
   const openNotification = (notification: OfficeNotification) => {
     onOpenRoom?.(notification.roomId);
@@ -62,6 +228,7 @@ export const HeadLawyerShell: React.FC<HeadLawyerShellProps> = ({
   const navigation = [
     { label: 'Beranda', icon: House, action: () => goToTab('head-panel'), tab: 'head-panel' },
     { label: 'Ruang Advokat', icon: UsersThree, action: () => goToTab('directory'), tab: 'directory' },
+    { label: 'Arsip', icon: Archive, action: () => goToTab('archive'), tab: 'archive' },
     { label: 'Meeting Room', icon: VideoCamera, action: () => goToTab('meeting'), tab: 'meeting' },
   ];
 
@@ -69,7 +236,13 @@ export const HeadLawyerShell: React.FC<HeadLawyerShellProps> = ({
     <div className={`min-h-screen bg-[#071426] text-white lg:grid ${sidebarCollapsed ? 'lg:grid-cols-[76px_minmax(0,1fr)]' : 'lg:grid-cols-[258px_minmax(0,1fr)]'}`}>
       {mobileNavOpen && <button type="button" aria-label="Tutup menu" onClick={() => setMobileNavOpen(false)} className="fixed inset-0 z-40 bg-[#030A13]/70 lg:hidden" />}
 
-      <aside id="head-lawyer-sidebar" className={`fixed inset-y-0 left-0 z-50 flex w-[258px] flex-col border-r border-white/[0.08] bg-[#091729] transition-transform duration-300 ease-out lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${sidebarCollapsed ? 'lg:w-[76px]' : 'lg:w-[258px]'} ${mobileNavOpen ? 'translate-x-0' : '-translate-x-full'}`}>
+      <aside
+        ref={sidebarRef}
+        id="head-lawyer-sidebar"
+        aria-hidden={isMobile && !mobileNavOpen ? true : undefined}
+        tabIndex={-1}
+        className={`fixed inset-y-0 left-0 z-50 flex w-[258px] flex-col border-r border-white/[0.08] bg-[#091729] transition-transform duration-300 ease-out lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${sidebarCollapsed ? 'lg:w-[76px]' : 'lg:w-[258px]'} ${mobileNavOpen ? 'translate-x-0' : '-translate-x-full'}`}
+      >
         <SidebarBrand
           collapsed={sidebarCollapsed}
           closeButton={<button type="button" onClick={() => setMobileNavOpen(false)} aria-label="Tutup navigasi" className="ml-auto inline-flex h-9 w-9 items-center justify-center rounded-lg text-white/60 hover:bg-white/[0.07] hover:text-white lg:hidden"><X size={19} /></button>}
@@ -126,10 +299,24 @@ export const HeadLawyerShell: React.FC<HeadLawyerShellProps> = ({
                   role="menuitem"
                   onClick={() => {
                     setProfileMenuOpen(false);
+                    setPasswordNotice('');
+                    setAccountPasswordOpen(true);
+                  }}
+                  className="flex min-h-11 w-full items-center gap-2.5 px-4 text-left text-xs font-semibold text-white/75 transition hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#36B3E5]"
+                >
+                  <LockKey size={16} />
+                  Ganti Sandi
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setProfileMenuOpen(false);
                     setLogoutConfirmOpen(true);
                   }}
                   className="flex min-h-11 w-full items-center gap-2.5 px-4 text-left text-xs font-semibold text-[#F09A9C] transition hover:bg-[#9E1B1E]/15 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#36B3E5]"
                 >
+                  <Power size={16} />
                   Keluar
                 </button>
               </div>
@@ -141,9 +328,9 @@ export const HeadLawyerShell: React.FC<HeadLawyerShellProps> = ({
       <div className="min-w-0">
         <header className="sticky top-0 z-30 flex h-[68px] items-center justify-between border-b border-white/[0.08] bg-[#091729]/95 px-4 backdrop-blur-md sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
-            <button type="button" onClick={toggleNavigation} aria-label="Buka atau ciutkan navigasi" aria-controls="head-lawyer-sidebar" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-white/75 transition hover:bg-white/[0.07] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#36B3E5]"><List size={22} /></button>
+            <button ref={navigationTriggerRef} type="button" onClick={toggleNavigation} aria-label="Buka atau ciutkan navigasi" aria-controls="head-lawyer-sidebar" aria-expanded={isMobile ? mobileNavOpen : undefined} className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-white/75 transition hover:bg-white/[0.07] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#36B3E5]"><List size={22} /></button>
             <span className="hidden h-6 w-px bg-white/10 sm:block" />
-            <h2 className="truncate text-sm font-semibold text-white sm:text-base">{activeTab === 'head-panel' ? 'Beranda' : activeTab === 'directory' ? 'Ruang Advokat' : activeTab === 'workspace' ? `Ruang Kerja · ${activeWorkspaceName || 'Advokat'}` : 'Meeting Room'}</h2>
+            <h2 className="truncate text-sm font-semibold text-white sm:text-base">{activeTab === 'head-panel' ? 'Beranda' : activeTab === 'directory' ? 'Ruang Advokat' : activeTab === 'workspace' ? `Ruang Kerja · ${activeWorkspaceName || 'Advokat'}` : activeTab === 'archive' ? 'Arsip Dokumen' : 'Meeting Room'}</h2>
           </div>
           <div className="flex shrink-0 items-center gap-3 sm:gap-4">
             <NotificationPopover
@@ -157,8 +344,38 @@ export const HeadLawyerShell: React.FC<HeadLawyerShellProps> = ({
             </div>
           </div>
         </header>
-        <div className={`mx-auto max-w-[1600px] px-4 sm:px-6 lg:px-8 ${activeTab === 'directory' || activeTab === 'meeting' ? 'py-3 sm:py-4' : 'py-5 sm:py-6'}`}>{children}</div>
+        <div className={`mx-auto max-w-[1600px] px-4 sm:px-6 lg:px-8 ${activeTab === 'directory' || activeTab === 'meeting' ? 'py-3 sm:py-4' : 'py-5 sm:py-6'}`}>
+          {passwordNotice && (
+            <div role="status" className="mb-4 rounded-xl border border-emerald-400/25 bg-emerald-400/10 px-4 py-3 text-sm text-emerald-200">
+              {passwordNotice}
+            </div>
+          )}
+          {children}
+        </div>
       </div>
+
+      {accountPasswordOpen && (
+        <ChangePasswordModal
+          accountMode
+          roomNumber=""
+          currentRoomPass={currentPassword}
+          setCurrentRoomPass={setCurrentPassword}
+          newRoomPass={newPassword}
+          setNewRoomPass={setNewPassword}
+          confirmRoomPass={confirmPassword}
+          setConfirmRoomPass={setConfirmPassword}
+          passwordVisibility={passwordVisibility}
+          setPasswordVisibility={setPasswordVisibility}
+          passwordRequirements={passwordRequirements}
+          passwordStrength={passwordStrength}
+          passwordStrengthLabel={passwordStrengthLabel}
+          passwordStrengthColor={passwordStrengthColor}
+          passwordError={passwordError}
+          savingPassword={savingPassword}
+          onClose={closeAccountPassword}
+          onSubmit={handleChangeAccountPassword}
+        />
+      )}
 
       {logoutConfirmOpen && (
         <ModalBackdrop onDismiss={() => setLogoutConfirmOpen(false)}>
