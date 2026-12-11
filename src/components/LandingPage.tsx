@@ -1,6 +1,7 @@
 import React from 'react';
 import { EnvelopeSimple, WhatsappLogo } from '@phosphor-icons/react';
 import { JamtaraCrest } from './JamtaraCrest';
+import AboutMe from './AboutMe';
 
 // Gambar sementara hasil pencarian; ganti URL ini dengan foto resmi Jamtara.
 const PAGE_IMAGES = {
@@ -32,7 +33,7 @@ const practiceAreas = [
   },
   {
     number: '03',
-    title: 'Perdata, agraria & HAKI',
+    title: 'Perdata, Agraria & HAKI',
     description:
       'Penanganan sengketa wanprestasi, perbuatan melawan hukum, pertanahan, dan kekayaan intelektual.',
     image: PAGE_IMAGES.civil,
@@ -56,10 +57,10 @@ const principles = [
 ];
 
 const navigation = [
-  { href: '#beranda', label: 'Beranda' },
-  { href: '#layanan', label: 'Layanan' },
-  { href: '#pendekatan', label: 'Pendekatan' },
-  { href: '#kontak', label: 'Kontak' },
+  { href: '#beranda', label: 'About Me' },
+  { href: '#layanan', label: 'Our Service' },
+  { href: '#pendekatan', label: 'Our Approach' },
+  { href: '#kontak', label: 'Contact' },
 ];
 
 // Isi kanal publik di sini; data yang masih kosong tidak ditampilkan.
@@ -124,7 +125,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterPortal }) => (
             onClick={onEnterPortal}
             className="hidden rounded-full border border-white/20 px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:border-[#36B3E5]/70 hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#36B3E5] sm:inline-flex sm:text-sm"
           >
-            Masuk
+            Kantor
           </button>
         </div>
         <button
@@ -138,46 +139,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterPortal }) => (
     </header>
 
     <main>
-      <section id="beranda" className="relative isolate scroll-mt-24 overflow-hidden bg-[#0B182B] text-white">
-        <div aria-hidden="true" className="absolute inset-0 -z-10">
-          <img src={PAGE_IMAGES.hero} alt="" className="h-full w-full object-cover object-center opacity-70" />
-          <div className="absolute inset-0 bg-[linear-gradient(90deg,rgba(11,24,43,0.98)_0%,rgba(11,24,43,0.88)_35%,rgba(11,24,43,0.38)_72%,rgba(11,24,43,0.5)_100%),linear-gradient(0deg,rgba(11,24,43,0.9),transparent_45%)]" />
-        </div>
-        <div className="mx-auto flex min-h-[700px] max-w-[1440px] flex-col justify-center px-5 pb-12 pt-20 sm:px-8 sm:pt-24 lg:px-14">
-          <div className="relative z-10 max-w-[680px]">
-            <p className="mb-8 flex items-center gap-3 text-[10px] font-bold uppercase tracking-[0.24em] text-[#36B3E5]">
-              <span aria-hidden="true" className="h-px w-10 bg-[#9E1B1E]" />
-              Kantor Hukum · Jambi, Indonesia
-            </p>
-            <h1 className="font-serif-legal text-[3.2rem] font-medium leading-[0.98] tracking-[-0.045em] text-white text-balance sm:text-7xl lg:text-[5.5rem]">
-              Ketegasan hukum. <span className="text-[#36B3E5]">Kejernihan</span> langkah.
-            </h1>
-            <p className="mt-8 max-w-[48ch] text-base leading-8 text-white/75 sm:text-lg">
-              Pendampingan hukum yang berangkat dari pemahaman mendalam, strategi yang terukur, dan komunikasi yang jernih.
-            </p>
-            <div className="mt-9 flex flex-wrap items-center gap-5">
-              <a
-                href={`https://wa.me/${PUBLIC_CONTACT.whatsapp.replace(/\D/g, '')}`}
-                target="_blank"
-                rel="noreferrer"
-                className="group inline-flex min-h-14 items-center gap-4 bg-[#9E1B1E] px-6 text-sm font-bold text-white shadow-[0_12px_30px_rgba(0,0,0,0.18)] transition-all hover:-translate-y-0.5 hover:bg-[#831619] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#36B3E5] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B182B]"
-              >
-                <WhatsappLogo size={20} weight="fill" /> Hubungi kami
-              </a>
-              <a href="#layanan" className="group inline-flex items-center gap-2 text-sm font-semibold text-white hover:text-[#36B3E5]">
-                Jelajahi layanan
-              </a>
-            </div>
-          </div>
-
-          <div className="relative z-10 mt-20 grid max-w-4xl grid-cols-1 border-t border-white/25 pt-6 text-white sm:grid-cols-3">
-            {['Pidana & litigasi', 'Korporasi & kontrak', 'Perdata & agraria'].map((item, index) => (
-              <a key={item} href="#layanan" className={`group flex items-center justify-between py-3 text-sm font-semibold text-white/90 transition-colors hover:text-[#36B3E5] sm:py-0 ${index > 0 ? 'sm:border-l sm:border-white/20 sm:pl-6' : ''}`}>
-                {item}
-              </a>
-            ))}
-          </div>
-        </div>
+      <section id="beranda" className="scroll-mt-24">
+        <AboutMe backgroundImage={PAGE_IMAGES.hero} />
       </section>
 
       <section id="layanan" className="scroll-mt-24 border-t border-[#0B182B]/10 bg-white py-24 sm:py-32">
