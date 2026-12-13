@@ -28,6 +28,7 @@ interface HearingFormModalProps {
   setHearingNotes: React.Dispatch<React.SetStateAction<string>>;
   hearingError: string;
   savingHearing: boolean;
+  isEditing: boolean;
   onClose: () => void;
   onSubmit: (event: React.FormEvent) => void;
 }
@@ -58,6 +59,7 @@ export const HearingFormModal: React.FC<HearingFormModalProps> = ({
   setHearingNotes,
   hearingError,
   savingHearing,
+  isEditing,
   onClose,
   onSubmit,
 }) => (
@@ -71,7 +73,6 @@ export const HearingFormModal: React.FC<HearingFormModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="create-hearing-title"
-      aria-describedby="create-hearing-description"
       className="animate-password-card-in relative my-auto max-h-[calc(100dvh-2rem)] w-full max-w-[900px] overflow-y-auto rounded-[24px] border border-[#D4A039]/65 bg-[radial-gradient(ellipse_at_50%_0%,rgba(212,160,57,0.12),transparent_48%),linear-gradient(145deg,#0D1C30,#071426_76%)] text-white shadow-[0_32px_100px_rgba(0,0,0,0.65),0_0_50px_rgba(212,160,57,0.08)] motion-reduce:animate-none"
     >
       <div aria-hidden="true" className="pointer-events-none absolute -left-7 -top-8 h-20 w-40 -rotate-12 bg-gradient-to-r from-[#F0C978]/90 via-[#D4A039]/60 to-transparent opacity-90 [clip-path:polygon(0_0,100%_0,72%_100%,0_72%)]" />
@@ -92,12 +93,6 @@ export const HearingFormModal: React.FC<HearingFormModalProps> = ({
         </div>
         <div className="mt-3 text-center">
           <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#E5BD69]">Ruang kerja {workspace.room.roomNumber}</p>
-          <h2 id="create-hearing-title" className="mt-1 font-serif-legal text-[26px] font-semibold tracking-[-0.02em] sm:text-[30px]">
-            Tambah <span className="text-[#F0B84B]">Jadwal Sidang</span>
-          </h2>
-          <p id="create-hearing-description" className="mt-1 text-xs leading-5 text-white/55">
-            Buat jadwal sidang baru untuk perkara yang sedang ditangani.
-          </p>
         </div>
 
         <form onSubmit={onSubmit} className="mt-6">
@@ -192,16 +187,7 @@ export const HearingFormModal: React.FC<HearingFormModalProps> = ({
                   <option key={agenda} value={agenda} className="bg-[#0C1C30]">{agenda}</option>
                 ))}
               </select>
-              <div className="mt-3 rounded-lg border border-[#D4A039]/35 bg-[#D4A039]/[0.04] p-3 text-[10px] leading-4 text-white/65">
-                <p className="font-semibold text-[#E5BD69]">Contoh agenda sidang</p>
-                <ul className="mt-1 grid grid-cols-2 gap-x-2">
-                  <li>· Sidang pertama</li>
-                  <li>· Mediasi</li>
-                  <li>· Jawaban / replik</li>
-                  <li>· Pemeriksaan saksi</li>
-                  <li>· Pembacaan putusan</li>
-                </ul>
-              </div>
+
             </div>
 
             <div>
@@ -224,14 +210,38 @@ export const HearingFormModal: React.FC<HearingFormModalProps> = ({
                 <CalendarDays className="h-4 w-4 text-[#E5BD69]" />
                 Tanggal Sidang <span className="text-rose-300">*</span>
               </label>
-              <input
-                id="hearing-date"
-                type="date"
-                required
-                value={hearingDate}
-                onChange={(event) => setHearingDate(event.target.value)}
-                className="h-10 w-full rounded-lg border border-white/[0.18] bg-[#13263A]/90 px-3 text-xs text-white outline-none transition focus:border-[#E5BD69]/80 focus:ring-2 focus:ring-[#E5BD69]/15"
-              />
+              <div className="relative">
+                <input
+                  id="hearing-date"
+                  lang="id-ID"
+                  type="date"
+                  required
+                  value={hearingDate}
+                  onChange={(event) => setHearingDate(event.target.value)}
+                  onClick={(event) => {
+                    const input = event.currentTarget as HTMLInputElement & { showPicker?: () => void };
+                    try {
+                      input.showPicker?.();
+                    } catch {
+                      input.focus();
+                    }
+                  }}
+                  className="h-10 w-full rounded-lg border border-white/[0.18] bg-[#13263A]/90 px-3 pr-11 text-xs text-white [color-scheme:dark] outline-none transition focus:border-[#E5BD69]/80 focus:ring-2 focus:ring-[#E5BD69]/15"
+                />
+                <button
+                  type="button"
+                  aria-label="Buka kalender tanggal sidang"
+                  onClick={() => {
+                    const input = document.getElementById('hearing-date') as (HTMLInputElement & { showPicker?: () => void }) | null;
+                    if (!input) return;
+                    if (input.showPicker) input.showPicker();
+                    else input.focus();
+                  }}
+                  className="absolute inset-y-0 right-1 inline-flex w-9 items-center justify-center rounded-md text-[#E5BD69] transition hover:bg-white/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E5BD69]"
+                >
+                  <CalendarDays className="h-4 w-4" />
+                </button>
+              </div>
             </div>
 
             <div>
@@ -317,7 +327,7 @@ export const HearingFormModal: React.FC<HearingFormModalProps> = ({
               className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-[#F0C978] to-[#D4A039] px-7 text-sm font-bold text-[#101A29] shadow-[0_8px_24px_rgba(212,160,57,0.2)] transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
             >
               <CalendarDays className="h-4 w-4" />
-              {savingHearing ? 'Menyimpan...' : 'Simpan Jadwal'}
+              {savingHearing ? 'Menyimpan...' : isEditing ? 'Simpan' : 'Simpan'}
             </button>
           </div>
         </form>

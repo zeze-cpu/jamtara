@@ -82,7 +82,7 @@ export const CaseListView: React.FC<CaseListViewProps> = ({
               <Gavel className="h-7 w-7" />
             </span>
             <div>
-              <h2 className="font-serif-legal text-2xl font-semibold tracking-tight sm:text-[28px]">Perkara Saya</h2>
+              <h2 className="font-serif-legal text-2xl font-semibold tracking-tight sm:text-[28px]">Perkara</h2>
             </div>
           </div>
           <button
@@ -91,7 +91,6 @@ export const CaseListView: React.FC<CaseListViewProps> = ({
             className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-gradient-to-br from-[#F0C978] to-[#D4A039] px-5 text-sm font-bold text-[#101A29] shadow-[0_7px_20px_rgba(212,160,57,0.16)] transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white active:scale-[0.98]"
           >
             <Plus className="h-4 w-4" />
-            Tambah Perkara
           </button>
         </div>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">

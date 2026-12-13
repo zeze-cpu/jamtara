@@ -1,17 +1,21 @@
 import React from 'react';
-import { CalendarDays, Clock, Plus, UsersRound } from 'lucide-react';
+import { CalendarDays, Clock, Pencil, Plus, Trash2, UsersRound } from 'lucide-react';
 import type { CourtHearing, RoomWorkspace } from '../../types/office';
 
 interface HearingsTabProps {
   workspace: RoomWorkspace;
   hearings: CourtHearing[];
   onCreateHearing: () => void;
+  onEditHearing: (hearing: CourtHearing) => void;
+  onDeleteHearing: (hearing: CourtHearing) => void;
 }
 
 export const HearingsTab: React.FC<HearingsTabProps> = ({
   workspace,
   hearings,
   onCreateHearing,
+  onEditHearing,
+  onDeleteHearing,
 }) => (
   <section className="space-y-4">
     <div className="flex flex-col gap-3 rounded-2xl border border-white/[0.09] bg-[#0C1C30] p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
@@ -21,7 +25,6 @@ export const HearingsTab: React.FC<HearingsTabProps> = ({
         </span>
         <div>
           <h3 className="text-sm font-semibold text-white">Daftar jadwal sidang</h3>
-          <p className="mt-0.5 text-[11px] text-white/45">Agenda sidang yang tercatat untuk perkara di ruang kerja ini.</p>
         </div>
       </div>
       <button
@@ -30,8 +33,7 @@ export const HearingsTab: React.FC<HearingsTabProps> = ({
         disabled={workspace.cases.length === 0}
         className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-gradient-to-br from-[#F0C978] to-[#D4A039] px-4 text-xs font-bold text-[#101A29] shadow-[0_6px_18px_rgba(212,160,57,0.12)] transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
       >
-        <Plus className="h-4 w-4" />
-        Tambah Jadwal Sidang
+        <Plus className="h-4 w-4 shrink-0" strokeWidth={2.5} />
       </button>
     </div>
 
@@ -76,6 +78,10 @@ export const HearingsTab: React.FC<HearingsTabProps> = ({
                 <span>{hearing.attendees.join(', ') || 'Belum ada pihak ditentukan'}</span>
               </p>
               {hearing.notes && <p className="leading-4 text-white/65 sm:col-span-2">{hearing.notes}</p>}
+            </div>
+            <div className="flex justify-end gap-2 border-t border-white/[0.07] pt-3">
+              <button type="button" onClick={() => onEditHearing(hearing)} className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-[#D4A039]/35 px-3 text-[10px] font-semibold text-[#F0C978] transition hover:bg-[#D4A039]/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E5BD69]"><Pencil className="h-3.5 w-3.5" /> Edit</button>
+              <button type="button" onClick={() => onDeleteHearing(hearing)} className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-rose-400/25 px-3 text-[10px] font-semibold text-rose-200 transition hover:bg-rose-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-300"><Trash2 className="h-3.5 w-3.5" /> Hapus</button>
             </div>
           </article>
         ))}

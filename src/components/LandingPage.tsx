@@ -65,7 +65,7 @@ const navigation = [
 
 // Isi kanal publik di sini; data yang masih kosong tidak ditampilkan.
 const PUBLIC_CONTACT = {
-  whatsapp: '+6281112134',
+  whatsapp: '+628-1638-2122',
   phone: '',
   email: 'jamtara@gmail.com',
   address: '',

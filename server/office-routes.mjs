@@ -162,7 +162,7 @@ export function createOfficeRouter({ store, requireAuth, documentUploadDir }) {
           docType,
           caseId,
           content: description || 'Dokumen diunggah sebagai lampiran.',
-          submitForReview: false,
+          submitForReview: true,
           documentDetails: {
             documentNumber: String(metadata.documentNumber || '').trim().slice(0, 120),
             documentDate,
@@ -319,6 +319,76 @@ export function createOfficeRouter({ store, requireAuth, documentUploadDir }) {
       });
       if (!hearing) return res.status(400).json({ error: 'Perkara tidak ditemukan di ruang kerja ini.' });
       res.status(201).json({ hearing });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.put('/rooms/:roomId/hearings/:hearingId', requireAuth, async (req, res, next) => {
+    try {
+      const { roomId, hearingId } = req.params;
+      if (!(await store.hasRoomAccess(req.sessionInfo, roomId))) {
+        return res.status(403).json({ error: 'Akses ruang kerja belum dibuka.' });
+      }
+
+      const payload = req.body || {};
+      const caseId = String(payload.caseId || '').trim();
+      const court = String(payload.court || '').trim();
+      const agenda = String(payload.agenda || '').trim();
+      const hearingDate = String(payload.hearingDate || '').trim();
+      const startTime = String(payload.startTime || '').trim();
+      const endTime = String(payload.endTime || '').trim();
+      const attendees = payload.attendees;
+      const notes = String(payload.notes || '').trim();
+      const parsedDate = new Date(`${hearingDate}T00:00:00Z`);
+      const validDate = /^\d{4}-\d{2}-\d{2}$/.test(hearingDate) &&
+        !Number.isNaN(parsedDate.getTime()) &&
+        parsedDate.toISOString().slice(0, 10) === hearingDate;
+
+      if (!caseId || !court || court.length > 150 || !agenda || agenda.length > 160) {
+        return res.status(400).json({ error: 'Perkara, pengadilan, dan agenda sidang wajib diisi.' });
+      }
+      if (!validDate || !/^([01]\d|2[0-3]):[0-5]\d$/.test(startTime) ||
+          !/^([01]\d|2[0-3]):[0-5]\d$/.test(endTime) || endTime <= startTime) {
+        return res.status(400).json({ error: 'Tanggal dan rentang waktu sidang tidak valid.' });
+      }
+      if (!Array.isArray(attendees) ||
+          attendees.some((attendee) => !['Klien', 'Pihak Lawan', 'Saksi', 'Lainnya'].includes(attendee)) ||
+          new Set(attendees).size !== attendees.length) {
+        return res.status(400).json({ error: 'Daftar pihak yang hadir tidak valid.' });
+      }
+      if (notes.length > 500 || String(payload.caseNumber || '').length > 120 ||
+          String(payload.courtroom || '').length > 120 || String(payload.judge || '').length > 180) {
+        return res.status(400).json({ error: 'Informasi sidang melebihi batas karakter.' });
+      }
+
+      const hearing = await store.updateCourtHearing(req.sessionInfo, roomId, hearingId, {
+        ...payload,
+        caseId,
+        court,
+        agenda,
+        hearingDate,
+        startTime,
+        endTime,
+        attendees,
+        notes,
+      });
+      if (!hearing) return res.status(404).json({ error: 'Jadwal sidang atau perkara terkait tidak ditemukan.' });
+      res.json({ hearing });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.delete('/rooms/:roomId/hearings/:hearingId', requireAuth, async (req, res, next) => {
+    try {
+      const { roomId, hearingId } = req.params;
+      if (!(await store.hasRoomAccess(req.sessionInfo, roomId))) {
+        return res.status(403).json({ error: 'Akses ruang kerja belum dibuka.' });
+      }
+      const deleted = await store.deleteCourtHearing(roomId, hearingId);
+      if (!deleted) return res.status(404).json({ error: 'Jadwal sidang tidak ditemukan.' });
+      res.json({ ok: true });
     } catch (error) {
       next(error);
     }

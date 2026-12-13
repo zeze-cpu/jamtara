@@ -7,6 +7,11 @@ export const isCompletedCase = (caseStatus: string) =>
 export const isWaitingCase = (caseStatus: string) =>
   /menunggu|konsultasi|mediasi/i.test(caseStatus);
 
+export const formatRupiahInput = (value: string) => {
+  const digits = value.replace(/\D/g, '');
+  return digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+};
+
 export const formatCaseDate = (value: string) => {
   if (!value) return 'Belum dicatat';
   const parsedDate = new Date(`${value.slice(0, 10)}T12:00:00`);

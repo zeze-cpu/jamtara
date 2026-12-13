@@ -3,6 +3,7 @@
 @source "./components/HeadLawyerShell.tsx";
 @source "./components/ArchivePage.tsx";
 @source "./components/OfficeDirectory.tsx";
+@source "./components/lawyer-workspace/LegalDocumentComposer.tsx";
 
 @layer base {
   :root {
@@ -28,6 +29,15 @@
 
 .font-mono-code {
   font-family: var(--font-mono);
+}
+
+.legal-review-content p {
+  margin: 0 0 0.65em;
+}
+
+.legal-review-content ul,
+.legal-review-content ol {
+  padding-left: 1.5em;
 }
 
 @keyframes profile-menu-in {
@@ -68,6 +78,27 @@
 
 .animate-password-card-in {
   animation: password-dialog-card-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes toast-slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.animate-toast-slide-in {
+  animation: toast-slide-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-toast-slide-in {
+    animation: none;
+  }
 }
 
 /* Subtle fixed texture */

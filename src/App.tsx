@@ -7,6 +7,7 @@ import { OfficeDirectory } from './components/OfficeDirectory';
 import { RoomPasswordModal } from './components/RoomPasswordModal';
 import { LawyerWorkspace, type LawyerWorkspaceSection } from './components/LawyerWorkspace';
 import { HeadLawyerPanel } from './components/HeadLawyerPanel';
+import { ReviewQueuePage } from './components/ReviewQueuePage';
 import { ArchivePage } from './components/ArchivePage';
 import { MeetingRoom } from './components/MeetingRoom';
 import { LawyerShell } from './components/LawyerShell';
@@ -315,13 +316,28 @@ export const App: React.FC = () => {
           <HeadLawyerPanel
             user={user}
             overview={headOverview}
-            isLoading={officeDataLoading}
             error={headOverviewError}
             onRetry={() => void loadOfficeData(user)}
             onEnterRoomDirectly={(roomId) => enterRoomDirect(roomId)}
             onSelectTab={(tab) => {
               setActiveTab(tab);
-              if (tab === 'directory' || tab === 'head-panel') loadOfficeData(user);
+              if (tab === 'directory' || tab === 'head-panel' || tab === 'review-queue') loadOfficeData(user);
+            }}
+            onLogout={handleLogout}
+          />
+        )}
+
+        {activeTab === 'review-queue' && user.role === 'KEPALA_PENGACARA' && (
+          <ReviewQueuePage
+            user={user}
+            overview={headOverview}
+            isLoading={officeDataLoading}
+            error={headOverviewError}
+            onRetry={() => loadOfficeData(user)}
+            onEnterRoomDirectly={(roomId) => void enterRoomDirect(roomId)}
+            onSelectTab={(tab) => {
+              setActiveTab(tab);
+              if (tab === 'directory' || tab === 'head-panel' || tab === 'review-queue') void loadOfficeData(user);
             }}
             onLogout={handleLogout}
           />

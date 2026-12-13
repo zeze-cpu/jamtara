@@ -3,6 +3,7 @@ import {
   CaretDown,
   CaretUp,
   Archive,
+  FileText,
   House,
   List,
   LockKey,
@@ -24,7 +25,7 @@ import { api } from '../services/api';
 
 interface HeadLawyerShellProps {
   user: UserProfile;
-  activeTab: 'head-panel' | 'directory' | 'meeting' | 'workspace' | 'archive';
+  activeTab: 'head-panel' | 'review-queue' | 'directory' | 'meeting' | 'workspace' | 'archive';
   activeWorkspaceName?: string;
   onSelectTab: (tab: ActiveTab) => void;
   onLogout: () => void;
@@ -227,6 +228,7 @@ export const HeadLawyerShell: React.FC<HeadLawyerShellProps> = ({
 
   const navigation = [
     { label: 'Beranda', icon: House, action: () => goToTab('head-panel'), tab: 'head-panel' },
+    { label: 'Antrean Review', icon: FileText, action: () => goToTab('review-queue'), tab: 'review-queue' },
     { label: 'Ruang Advokat', icon: UsersThree, action: () => goToTab('directory'), tab: 'directory' },
     { label: 'Arsip', icon: Archive, action: () => goToTab('archive'), tab: 'archive' },
     { label: 'Meeting Room', icon: VideoCamera, action: () => goToTab('meeting'), tab: 'meeting' },
@@ -330,7 +332,7 @@ export const HeadLawyerShell: React.FC<HeadLawyerShellProps> = ({
           <div className="flex min-w-0 items-center gap-3">
             <button ref={navigationTriggerRef} type="button" onClick={toggleNavigation} aria-label="Buka atau ciutkan navigasi" aria-controls="head-lawyer-sidebar" aria-expanded={isMobile ? mobileNavOpen : undefined} className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-white/75 transition hover:bg-white/[0.07] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#36B3E5]"><List size={22} /></button>
             <span className="hidden h-6 w-px bg-white/10 sm:block" />
-            <h2 className="truncate text-sm font-semibold text-white sm:text-base">{activeTab === 'head-panel' ? 'Beranda' : activeTab === 'directory' ? 'Ruang Advokat' : activeTab === 'workspace' ? `Ruang Kerja · ${activeWorkspaceName || 'Advokat'}` : activeTab === 'archive' ? 'Arsip Dokumen' : 'Meeting Room'}</h2>
+            <h2 className="truncate text-sm font-semibold text-white sm:text-base">{activeTab === 'head-panel' ? 'Beranda' : activeTab === 'review-queue' ? 'Antrean Review' : activeTab === 'directory' ? 'Ruang Advokat' : activeTab === 'workspace' ? `Ruang Kerja · ${activeWorkspaceName || 'Advokat'}` : activeTab === 'archive' ? 'Arsip Dokumen' : 'Meeting Room'}</h2>
           </div>
           <div className="flex shrink-0 items-center gap-3 sm:gap-4">
             <NotificationPopover
@@ -399,7 +401,6 @@ export const HeadLawyerShell: React.FC<HeadLawyerShellProps> = ({
                 <Power size={34} weight="duotone" />
               </div>
               <p className="mt-6 text-[10px] font-bold uppercase tracking-[0.22em] text-[#E5BD69]">Kantor Hukum Jamtara</p>
-              <h2 id="logout-confirm-title" className="mt-2 font-serif-legal text-[25px] font-semibold leading-tight tracking-[-0.02em] text-white sm:text-[28px]">Konfirmasi Keluar</h2>
               <p id="logout-confirm-description" className="mx-auto mt-3 max-w-[38ch] text-sm leading-6 text-white/65 sm:text-[15px]">Apakah Anda yakin ingin keluar dari sistem? Sesi ini akan diakhiri.</p>
               <div className="mx-auto mt-7 flex max-w-[390px] flex-col-reverse gap-3 sm:flex-row sm:justify-center">
                 <button

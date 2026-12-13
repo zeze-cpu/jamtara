@@ -161,6 +161,13 @@ app.post('/api/rooms/:roomId/cases', requireAuth, async (req, res, next) => {
     if (!req.body?.clientName) {
       return res.status(400).json({ error: 'Nama klien wajib diisi.' });
     }
+    if (req.body.teamMembers !== undefined && (
+      !Array.isArray(req.body.teamMembers) ||
+      req.body.teamMembers.length > 30 ||
+      req.body.teamMembers.some((member) => typeof member !== 'string' || member.trim().length > 120)
+    )) {
+      return res.status(400).json({ error: 'Daftar tim penanganan tidak valid.' });
+    }
     const created = await store.addCase(req.sessionInfo, roomId, req.body);
     res.status(201).json({ caseItem: created });
   } catch (err) {
@@ -225,6 +232,13 @@ app.put('/api/cases/:caseId', requireAuth, async (req, res, next) => {
       if (String(payload[field] || '').length > maxLength) {
         return res.status(400).json({ error: `${label} maksimal ${maxLength} karakter.` });
       }
+    }
+    if (payload.teamMembers !== undefined && (
+      !Array.isArray(payload.teamMembers) ||
+      payload.teamMembers.length > 30 ||
+      payload.teamMembers.some((member) => typeof member !== 'string' || member.trim().length > 120)
+    )) {
+      return res.status(400).json({ error: 'Daftar tim penanganan tidak valid.' });
     }
 
     const updated = await store.updateCase(req.sessionInfo, req.params.caseId, payload);

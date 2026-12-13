@@ -214,7 +214,7 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({
                     className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-[#F0C978] to-[#D4A039] px-5 text-sm font-bold text-[#101A29] shadow-[0_8px_24px_rgba(212,160,57,0.2)] transition hover:brightness-110 hover:shadow-[0_10px_28px_rgba(212,160,57,0.3)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white active:scale-[0.98] disabled:cursor-wait disabled:opacity-60"
                   >
                     <Save className="h-4 w-4" />
-                    {savingPassword ? 'Menyimpan...' : 'Simpan Perubahan'}
+                    {savingPassword ? 'Menyimpan...' : 'Simpan'}
                   </button>
                 </div>
               </form>

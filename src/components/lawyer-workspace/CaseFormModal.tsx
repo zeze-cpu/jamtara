@@ -1,10 +1,76 @@
 import React from 'react';
-import { CalendarDays, FileText, Gavel, Landmark, Layers, Save, Scale, UserRound, UsersRound, X } from 'lucide-react';
+import { CalendarDays, ChevronDown, FileText, Gavel, Landmark, Layers, Save, Scale, UserRound, UsersRound, X } from 'lucide-react';
 import { CASE_STATUSES, LEGAL_CATEGORIES } from '../../data/legalTemplates';
+import { formatRupiahInput } from './helpers';
+
+interface ScrollableSelectProps {
+  id: string;
+  value: string;
+  options: string[];
+  onChange: (value: string) => void;
+}
+
+const ScrollableSelect: React.FC<ScrollableSelectProps> = ({ id, value, options, onChange }) => {
+  const [open, setOpen] = React.useState(false);
+
+  return (
+    <div
+      className="relative"
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOpen(false);
+      }}
+    >
+      <button
+        id={id}
+        type="button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={`${id}-options`}
+        onClick={() => setOpen((current) => !current)}
+        onKeyDown={(event) => {
+          if (event.key === 'ArrowDown') {
+            event.preventDefault();
+            setOpen(true);
+          }
+        }}
+        className="flex h-10 w-full items-center justify-between gap-3 rounded-lg border border-white/[0.18] bg-[#13263A]/90 px-3 text-left text-xs text-white outline-none transition focus:border-[#E5BD69]/80 focus:ring-2 focus:ring-[#E5BD69]/15"
+      >
+        <span className="truncate">{value}</span>
+        <ChevronDown className={`h-4 w-4 shrink-0 text-white/60 transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && (
+        <div
+          id={`${id}-options`}
+          role="listbox"
+          aria-labelledby={id}
+          onWheel={(event) => event.stopPropagation()}
+          className="mt-1 max-h-48 overflow-y-auto overscroll-contain rounded-lg border border-white/[0.14] bg-[#0C1C30] p-1 shadow-xl"
+        >
+          {options.map((option) => (
+            <button
+              key={option}
+              type="button"
+              role="option"
+              aria-selected={option === value}
+              onClick={() => {
+                onChange(option);
+                setOpen(false);
+              }}
+              className={`block min-h-9 w-full rounded-md px-3 py-2 text-left text-xs transition hover:bg-white/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E5BD69]/70 ${option === value ? 'bg-[#D4A039]/15 text-[#F0C978]' : 'text-white/85'}`}
+            >
+              {option}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+};
 
 interface CaseFormModalProps {
   roomNumber: string;
-  ownerLabel: string;
+  teamMembersText: string;
+  setTeamMembersText: React.Dispatch<React.SetStateAction<string>>;
   editingCaseId: string | null;
   caseNumber: string;
   setCaseNumber: React.Dispatch<React.SetStateAction<string>>;
@@ -32,7 +98,8 @@ interface CaseFormModalProps {
 
 export const CaseFormModal: React.FC<CaseFormModalProps> = ({
   roomNumber,
-  ownerLabel,
+  teamMembersText,
+  setTeamMembersText,
   editingCaseId,
   caseNumber,
   setCaseNumber,
@@ -88,7 +155,6 @@ export const CaseFormModal: React.FC<CaseFormModalProps> = ({
             </div>
             <div className="mt-3 text-center">
               <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#E5BD69]">Ruang kerja {roomNumber}</p>
-              <h2 id="create-case-title" className="mt-1 font-serif-legal text-[26px] font-semibold tracking-[-0.02em] sm:text-[30px]">{editingCaseId ? 'Edit Perkara' : 'Perkara Baru'}</h2>
             </div>
 
             <form onSubmit={onSubmit} className="mt-6">
@@ -124,24 +190,22 @@ export const CaseFormModal: React.FC<CaseFormModalProps> = ({
                   <label htmlFor="case-category" className="mb-1.5 flex items-center gap-2 text-xs font-semibold text-white/85">
                     <Scale className="h-4 w-4 text-[#E5BD69]" /> Jenis Perkara
                   </label>
-                  <select
+                  <ScrollableSelect
                     id="case-category"
                     value={category}
-                    onChange={(event) => setCategory(event.target.value)}
-                    className="h-10 w-full rounded-lg border border-white/[0.18] bg-[#13263A]/90 px-3 text-xs text-white outline-none transition focus:border-[#E5BD69]/80 focus:ring-2 focus:ring-[#E5BD69]/15"
-                  >
-                    {!LEGAL_CATEGORIES.includes(category) && <option value={category} className="bg-[#0C1C30]">{category}</option>}
-                    {LEGAL_CATEGORIES.map((item) => <option key={item} value={item} className="bg-[#0C1C30]">{item}</option>)}
-                  </select>
+                    options={Array.from(new Set([category, ...LEGAL_CATEGORIES]))}
+                    onChange={setCategory}
+                  />
                 </div>
                 <div>
                   <label htmlFor="case-hearing-date" className="mb-1.5 flex items-center gap-2 text-xs font-semibold text-white/85">
-                    <CalendarDays className="h-4 w-4 text-[#E5BD69]" /> Jadwal Sidang
+                    <CalendarDays className="h-4 w-4 text-[#E5BD69]" /> Tanggal Sidang
                   </label>
                   <input
                     id="case-hearing-date"
                     type="date"
                     value={nextHearingDate}
+                    onClick={(event) => event.currentTarget.showPicker()}
                     onChange={(event) => setNextHearingDate(event.target.value)}
                     className="h-10 w-full rounded-lg border border-white/[0.18] bg-[#13263A]/90 px-3 text-xs text-white outline-none transition focus:border-[#E5BD69]/80 focus:ring-2 focus:ring-[#E5BD69]/15"
                   />
@@ -194,19 +258,41 @@ export const CaseFormModal: React.FC<CaseFormModalProps> = ({
                   <input
                     id="case-dispute-value"
                     type="text"
+                    inputMode="numeric"
                     value={disputeValue}
-                    onChange={(event) => setDisputeValue(event.target.value)}
-                    placeholder="Contoh: Rp 250.000.000"
+                    onChange={(event) => {
+                      const input = event.currentTarget;
+                      const cursor = input.selectionStart ?? input.value.length;
+                      const digitsBeforeCursor = input.value.slice(0, cursor).replace(/\D/g, '').length;
+                      const formattedValue = formatRupiahInput(input.value);
+                      setDisputeValue(formattedValue);
+                      window.requestAnimationFrame(() => {
+                        let position = 0;
+                        let digitsSeen = 0;
+                        while (position < formattedValue.length && digitsSeen < digitsBeforeCursor) {
+                          if (/\d/.test(formattedValue[position])) digitsSeen += 1;
+                          position += 1;
+                        }
+                        input.setSelectionRange(position, position);
+                      });
+                    }}
+                    placeholder="Contoh: 250.000.000"
                     className="h-10 w-full rounded-lg border border-white/[0.18] bg-[#13263A]/90 px-3 text-xs text-white outline-none transition placeholder:text-white/40 hover:border-white/25 focus:border-[#E5BD69]/80 focus:ring-2 focus:ring-[#E5BD69]/15"
                   />
                 </div>
                 <div className="md:col-span-2">
-                  <label className="mb-1.5 flex items-center gap-2 text-xs font-semibold text-white/85">
+                  <label htmlFor="case-team-members" className="mb-1.5 flex items-center gap-2 text-xs font-semibold text-white/85">
                     <UsersRound className="h-4 w-4 text-[#E5BD69]" /> Tim Penanganan
                   </label>
-                  <div className="flex min-h-10 items-center rounded-lg border border-white/[0.1] bg-white/[0.035] px-3 text-xs text-white/65">
-                    {ownerLabel}
-                  </div>
+                  <textarea
+                    id="case-team-members"
+                    rows={2}
+                    maxLength={900}
+                    value={teamMembersText}
+                    onChange={(event) => setTeamMembersText(event.target.value)}
+                    placeholder="Tulis satu nama anggota per baris"
+                    className="w-full resize-y rounded-lg border border-white/[0.18] bg-[#13263A]/90 px-3 py-2.5 text-xs leading-5 text-white outline-none transition placeholder:text-white/40 hover:border-white/25 focus:border-[#E5BD69]/80 focus:ring-2 focus:ring-[#E5BD69]/15"
+                  />
                 </div>
                 <div className="md:col-span-2">
                   <div className="mb-1.5 flex items-center justify-between gap-3">
@@ -248,7 +334,7 @@ export const CaseFormModal: React.FC<CaseFormModalProps> = ({
                   className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-gradient-to-br from-[#F0C978] to-[#D4A039] px-7 text-sm font-bold text-[#101A29] shadow-[0_8px_24px_rgba(212,160,57,0.2)] transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white active:scale-[0.98] disabled:cursor-wait disabled:opacity-60"
                 >
                   <Save className="h-4 w-4" />
-                  {savingCase ? 'Menyimpan...' : editingCaseId ? 'Simpan Perubahan' : 'Simpan Perkara'}
+                  {savingCase ? 'Menyimpan...' : editingCaseId ? 'Simpan' : 'Simpan'}
                 </button>
               </div>
             </form>

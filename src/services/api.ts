@@ -193,6 +193,17 @@ export const api = {
       body: JSON.stringify(payload),
     });
   },
+  updateCourtHearing(roomId: string, hearingId: string, payload: Partial<CourtHearing>) {
+    return request<{ hearing: CourtHearing }>(`/api/rooms/${roomId}/hearings/${encodeURIComponent(hearingId)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+  deleteCourtHearing(roomId: string, hearingId: string) {
+    return request<{ ok: boolean }>(`/api/rooms/${roomId}/hearings/${encodeURIComponent(hearingId)}`, {
+      method: 'DELETE',
+    });
+  },
   getHeadOverview() {
     return request<{ overview: HeadOverview }>('/api/head/overview');
   },

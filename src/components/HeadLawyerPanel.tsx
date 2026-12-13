@@ -4,7 +4,6 @@ import {
   ChartBar,
   Clock,
   FileText,
-  ShieldCheck,
   VideoCamera,
 } from '@phosphor-icons/react';
 import type { HeadOverview, UserProfile } from '../types/office';
@@ -14,7 +13,6 @@ import { HeadLawyerShell } from './HeadLawyerShell';
 interface HeadLawyerPanelProps {
   user: UserProfile;
   overview: HeadOverview | null;
-  isLoading: boolean;
   error: string;
   onRetry: () => void;
   onEnterRoomDirectly: (roomId: string) => void;
@@ -24,28 +22,15 @@ interface HeadLawyerPanelProps {
 
 const heroImage = '/jamtara-law-library-illustration.jpg';
 
-const formatUpdatedAt = (value: string) => {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '';
-  return new Intl.DateTimeFormat('id-ID', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  }).format(date);
-};
-
 export const HeadLawyerPanel: React.FC<HeadLawyerPanelProps> = ({
   user,
   overview,
-  isLoading,
   error,
   onRetry,
   onEnterRoomDirectly,
   onSelectTab,
   onLogout,
 }) => {
-  const pendingDrafts = overview?.pendingDrafts ?? [];
-
   const summaryItems = [
     { label: 'Total perkara', value: overview?.totalCases, icon: Briefcase, tone: 'gold' },
     { label: 'Dokumen hukum', value: overview?.totalDrafts, icon: FileText, tone: 'cyan' },
@@ -88,10 +73,10 @@ export const HeadLawyerPanel: React.FC<HeadLawyerPanelProps> = ({
             <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-[#D4A039]/15 text-[#E5BD69]"><VideoCamera size={28} weight="duotone" /></span>
             <span className="min-w-0 flex-1"><span className="block font-semibold text-white">Meeting Room</span></span>
           </button>
-          <a href="#pending-review" className="group flex min-h-[104px] items-center gap-4 rounded-xl border border-[#9E1B1E]/60 bg-[#0C1C30] p-4 text-left transition duration-200 hover:-translate-y-0.5 hover:border-[#C64A4D] hover:bg-[#10233A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#36B3E5]">
+          <button type="button" onClick={() => onSelectTab('review-queue')} className="group flex min-h-[104px] items-center gap-4 rounded-xl border border-[#9E1B1E]/60 bg-[#0C1C30] p-4 text-left transition duration-200 hover:-translate-y-0.5 hover:border-[#C64A4D] hover:bg-[#10233A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#36B3E5]">
             <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-[#9E1B1E]/20 text-[#E4797B]"><FileText size={27} weight="duotone" /></span>
             <span className="min-w-0 flex-1"><span className="block font-semibold text-white">Antrean Review</span></span>
-          </a>
+          </button>
         </section>
 
         <section aria-labelledby="office-summary-heading">
@@ -118,60 +103,6 @@ export const HeadLawyerPanel: React.FC<HeadLawyerPanelProps> = ({
           </div>
         </section>
 
-        <section id="pending-review" aria-labelledby="pending-review-heading" className="scroll-mt-24 overflow-hidden rounded-xl border border-white/[0.09] bg-[#0C1C30]">
-          <div className="flex items-center justify-between border-b border-white/[0.08] px-4 py-4 sm:px-5">
-            <div className="flex items-center gap-2.5">
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#D4A039]/[0.13] text-[#E5BD69]"><FileText size={17} weight="duotone" /></span>
-              <div><h2 id="pending-review-heading" className="text-sm font-semibold text-white">Berkas perlu ditindaklanjuti</h2></div>
-            </div>
-            <span className="rounded-md bg-[#9E1B1E]/25 px-2 py-1 font-mono-code text-xs font-bold text-[#F09A9C]">{pendingDrafts.length}</span>
-          </div>
-          {pendingDrafts.length === 0 && isLoading && !overview ? (
-            <div aria-live="polite" className="grid gap-3 p-4 sm:grid-cols-2">
-              <p className="text-xs text-white/45 sm:col-span-2">Memuat antrean review...</p>
-              <div aria-hidden="true" className="h-24 animate-pulse rounded-lg bg-white/[0.05]" />
-              <div aria-hidden="true" className="h-24 animate-pulse rounded-lg bg-white/[0.05]" />
-            </div>
-          ) : pendingDrafts.length === 0 ? (
-            <div className="px-5 py-10 text-center">
-              <ShieldCheck size={25} weight="duotone" className="mx-auto text-[#36B3E5]" />
-              <p className="mt-3 text-xs font-semibold text-white/80">Tidak ada berkas tertunda</p>
-              <p className="mt-1 text-[11px] text-white/45">Semua berkas telah ditinjau.</p>
-            </div>
-          ) : (
-            <div
-              role="region"
-              aria-label="Daftar berkas perlu ditindaklanjuti"
-              tabIndex={0}
-              className="max-h-[min(62vh,560px)] overflow-y-auto overscroll-contain focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#36B3E5]"
-            >
-            <ul className="grid gap-3 p-4 sm:grid-cols-2 sm:p-5">
-              {pendingDrafts.map((draft) => {
-                const isRevision = draft.reviewStatus === 'Revisi';
-                const updatedAt = formatUpdatedAt(draft.updatedAt);
-                return (
-                  <li key={draft.id} className="rounded-lg border border-white/[0.08] bg-[#071426]/55 p-4">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="text-[10px] font-semibold text-[#E5BD69]">{draft.roomNumber} <span className="px-1 text-white/25">·</span> {draft.docType}</p>
-                        <h3 className="mt-1.5 line-clamp-2 text-sm font-semibold leading-5 text-white">{draft.title}</h3>
-                        <p className="mt-1 text-[11px] text-white/45">{draft.authorName} <span className="px-1 text-white/25">·</span> {draft.roomName}</p>
-                      </div>
-                      <span className={`shrink-0 rounded px-2 py-1 text-[9px] font-semibold ${isRevision ? 'bg-[#D4A039]/15 text-[#E5BD69]' : 'bg-[#9E1B1E]/25 text-[#F09A9C]'}`}>{draft.reviewStatus}</span>
-                    </div>
-                    <div className="mt-4 flex items-center justify-between gap-3 border-t border-white/[0.07] pt-3">
-                      <time dateTime={draft.updatedAt} className="text-[10px] text-white/35">{updatedAt ? `Diperbarui ${updatedAt}` : 'Perlu ditinjau'}</time>
-                      <button type="button" onClick={() => onEnterRoomDirectly(draft.roomId)} className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#E5BD69] transition hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#36B3E5]">
-                        Tinjau
-                      </button>
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-            </div>
-          )}
-        </section>
 
       </div>
     </HeadLawyerShell>

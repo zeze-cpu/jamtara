@@ -58,7 +58,7 @@ export const LawyerShell: React.FC<LawyerShellProps> = ({
 
   const navigation = [
     { label: 'Beranda', icon: House, tab: 'workspace' as ActiveTab, section: 'overview' as LawyerWorkspaceSection },
-    { label: 'Perkara Saya', icon: Scales, tab: 'workspace' as ActiveTab, section: 'cases' as LawyerWorkspaceSection },
+    { label: 'Perkara', icon: Scales, tab: 'workspace' as ActiveTab, section: 'cases' as LawyerWorkspaceSection },
     { label: 'Dokumen Hukum', icon: Folder, tab: 'workspace' as ActiveTab, section: 'drafts' as LawyerWorkspaceSection },
     { label: 'Jadwal Sidang', icon: CheckSquare, tab: 'workspace' as ActiveTab, section: 'hearings' as LawyerWorkspaceSection },
     { label: 'Meeting Room', icon: VideoCamera, tab: 'meeting' as ActiveTab, section: undefined },
@@ -67,7 +67,7 @@ export const LawyerShell: React.FC<LawyerShellProps> = ({
 
   const selectTab = (label: string, tab: ActiveTab, section?: LawyerWorkspaceSection) => {
     setSelectedNavigationItem(label);
-    if (label === 'Perkara Saya') {
+    if (label === 'Perkara') {
       onOpenCases?.();
     }
     if (tab === 'workspace' && section && onSelectWorkspaceSection) {

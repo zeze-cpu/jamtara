@@ -50,6 +50,7 @@ CREATE TABLE IF NOT EXISTS `legal_cases` (
   `next_hearing_date` VARCHAR(32) NOT NULL DEFAULT '',
   `dispute_value` VARCHAR(80) NOT NULL DEFAULT '-',
   `summary` TEXT NOT NULL,
+  `team_members_json` TEXT NOT NULL DEFAULT '[]',
   `updated_by` VARCHAR(160) NOT NULL,
   `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),

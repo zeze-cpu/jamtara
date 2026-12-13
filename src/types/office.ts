@@ -44,6 +44,7 @@ export interface LegalCase {
   nextHearingDate: string;
   disputeValue: string;
   summary: string;
+  teamMembers: string[];
   createdAt: string;
   updatedBy: string;
 }
@@ -168,6 +169,12 @@ export interface HeadOverview {
     LegalDraft & {
       roomName: string;
       roomNumber: string;
+      caseNumber?: string;
+      clientName?: string;
+      documentNumber?: string;
+      description?: string;
+      fileName?: string;
+      fileSize?: number;
     }
   >;
 }

@@ -38,10 +38,6 @@ export const EndMeetingDialog: React.FC<EndMeetingDialogProps> = ({
         <div aria-hidden="true" className="mx-auto flex h-[74px] w-[74px] items-center justify-center rounded-full border border-[#F09A9C]/45 bg-[radial-gradient(circle_at_35%_28%,rgba(240,154,156,0.22),rgba(158,27,30,0.12)_58%,rgba(7,20,38,0.1)_100%)] text-[#F09A9C] shadow-[0_0_0_8px_rgba(158,27,30,0.05),0_12px_35px_rgba(158,27,30,0.16)]">
           <PhoneOff size={31} />
         </div>
-        <p className="mt-5 text-[10px] font-bold uppercase tracking-[0.22em] text-[#E5BD69]">Konfirmasi rapat</p>
-        <h2 id="end-meeting-title" className="mt-2 font-serif-legal text-[24px] font-semibold leading-tight tracking-[-0.02em] text-white sm:text-[27px]">
-          {canEndMeeting ? 'Akhiri room rapat?' : 'Tinggalkan room rapat?'}
-        </h2>
         <p id="end-meeting-description" className="mx-auto mt-3 max-w-[42ch] text-sm leading-6 text-white/60">
           {canEndMeeting
             ? 'Semua peserta akan dikeluarkan dan room ini dihapus. Tindakan ini tidak dapat dibatalkan.'
@@ -60,7 +56,7 @@ export const EndMeetingDialog: React.FC<EndMeetingDialogProps> = ({
             onClick={onConfirm}
             className="min-h-12 flex-1 rounded-xl bg-[#9E1B1E] px-5 text-sm font-bold text-white shadow-[0_8px_24px_rgba(158,27,30,0.25)] transition hover:bg-[#B72A2E] hover:shadow-[0_10px_28px_rgba(158,27,30,0.34)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F0C978]"
           >
-            {canEndMeeting ? 'Ya, akhiri room' : 'Ya, tinggalkan room'}
+            {canEndMeeting ? 'Ya' : 'Ya, tinggalkan room'}
           </button>
         </div>
       </div>

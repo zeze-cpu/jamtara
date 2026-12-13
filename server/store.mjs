@@ -24,6 +24,17 @@ export function verifySecret(secret, storedHash) {
   return crypto.timingSafeEqual(keyBuf, derivedBuf);
 }
 
+function parseStringArray(value) {
+  try {
+    const parsed = JSON.parse(value || '[]');
+    return Array.isArray(parsed)
+      ? parsed.filter((item) => typeof item === 'string').map((item) => item.trim()).filter(Boolean)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
 /**
  * Hasil `query()` mysql2 bertipe union lebar (RowDataPacket[] | OkPacket |
  * ResultSetHeader | ...), sehingga `.map`, `.length`, dan `.affectedRows`
@@ -118,6 +129,15 @@ export class JamtaraStore {
        SET m.host_user_id = u.id
        WHERE m.host_user_id IS NULL`
     );
+
+    try {
+      await connection.query('SELECT team_members_json FROM legal_cases LIMIT 0');
+    } catch (err) {
+      if (err?.code !== 'ER_BAD_FIELD_ERROR') throw err;
+      await connection.query(
+        "ALTER TABLE `legal_cases` ADD COLUMN `team_members_json` TEXT NOT NULL DEFAULT '[]' AFTER `summary`"
+      );
+    }
 
     try {
       await connection.query('SELECT archived_at FROM legal_drafts LIMIT 0');
@@ -223,8 +243,8 @@ export class JamtaraStore {
     const rooms = [
       [
         'room-101',
-        'R-101',
-        'Ruang Kerja 101 — Pidana & Litigasi',
+        'R-01',
+        'Ruang Kerja 01 — Pidana & Litigasi',
         'Divisi Pidana & Litigasi',
         'usr-budi',
         'Penanganan perkara pidana umum/khusus, praperadilan, serta pembelaan di pengadilan negeri.',
@@ -232,8 +252,8 @@ export class JamtaraStore {
       ],
       [
         'room-102',
-        'R-102',
-        'Ruang Kerja 102 — Korporasi & Kontrak',
+        'R-02',
+        'Ruang Kerja 02 — Korporasi & Kontrak',
         'Divisi Korporasi & Kontrak',
         'usr-sari',
         'Penyusunan kontrak komersial, uji tuntas hukum (legal due diligence), dan sengketa niaga.',
@@ -241,8 +261,8 @@ export class JamtaraStore {
       ],
       [
         'room-103',
-        'R-103',
-        'Ruang Kerja 103 — Perdata & HAKI',
+        'R-03',
+        'Ruang Kerja 03 — Perdata & HAKI',
         'Divisi Perdata & HAKI',
         'usr-dimas',
         'Gugatan wanprestasi, perbuatan melawan hukum, sengketa pertanahan, dan hak kekayaan intelektual.',
@@ -688,6 +708,7 @@ export class JamtaraStore {
         nextHearingDate: c.next_hearing_date,
         disputeValue: c.dispute_value,
         summary: c.summary,
+        teamMembers: parseStringArray(c.team_members_json),
         createdAt: c.created_at,
         updatedBy: c.updated_by,
       })),
@@ -790,15 +811,18 @@ export class JamtaraStore {
     const clientName = String(payload.clientName || '').trim();
     const opposingParty = String(payload.opposingParty || '').trim() || '-';
     const category = String(payload.category || 'Perdata').trim();
-    const court = String(payload.court || 'PN Jakarta Pusat').trim();
+    const court = String(payload.court || '').trim();
     const status = String(payload.status || 'Konsultasi Awal').trim();
     const nextHearingDate = String(payload.nextHearingDate || '').trim();
     const disputeValue = String(payload.disputeValue || '-').trim();
     const summary = String(payload.summary || '').trim();
+    const teamMembers = Array.isArray(payload.teamMembers)
+      ? payload.teamMembers.map((member) => String(member).trim()).filter(Boolean).slice(0, 30)
+      : [];
 
     await this.pool.query(
-      `INSERT INTO legal_cases (id, room_id, case_number, client_name, opposing_party, category, court, status, next_hearing_date, dispute_value, summary, updated_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO legal_cases (id, room_id, case_number, client_name, opposing_party, category, court, status, next_hearing_date, dispute_value, summary, team_members_json, updated_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
         roomId,
@@ -811,6 +835,7 @@ export class JamtaraStore {
         nextHearingDate,
         disputeValue,
         summary,
+        JSON.stringify(teamMembers),
         sessionInfo.user.name,
       ]
     );
@@ -827,6 +852,7 @@ export class JamtaraStore {
       nextHearingDate,
       disputeValue,
       summary,
+      teamMembers,
       createdAt: new Date().toISOString(),
       updatedBy: sessionInfo.user.name,
     };
@@ -854,6 +880,7 @@ export class JamtaraStore {
       nextHearingDate: c.next_hearing_date,
       disputeValue: c.dispute_value,
       summary: c.summary,
+      teamMembers: parseStringArray(c.team_members_json),
       createdAt: c.created_at,
       updatedBy: c.updated_by,
     };
@@ -875,6 +902,7 @@ export class JamtaraStore {
       nextHearingDate: c.next_hearing_date,
       disputeValue: c.dispute_value,
       summary: c.summary,
+      teamMembers: parseStringArray(c.team_members_json),
       createdAt: c.created_at,
       updatedBy: c.updated_by,
     };
@@ -895,10 +923,13 @@ export class JamtaraStore {
 
       const currentCase = caseRows[0];
       const caseNumber = String(payload.caseNumber || '').trim();
+      const teamMembers = Array.isArray(payload.teamMembers)
+        ? payload.teamMembers.map((member) => String(member).trim()).filter(Boolean).slice(0, 30)
+        : [];
       await connection.query(
         `UPDATE legal_cases
          SET case_number = ?, client_name = ?, opposing_party = ?, category = ?, court = ?,
-             status = ?, next_hearing_date = ?, dispute_value = ?, summary = ?, updated_by = ?
+             status = ?, next_hearing_date = ?, dispute_value = ?, summary = ?, team_members_json = ?, updated_by = ?
          WHERE id = ?`,
         [
           caseNumber,
@@ -910,6 +941,7 @@ export class JamtaraStore {
           String(payload.nextHearingDate || '').trim(),
           String(payload.disputeValue || '').trim() || '-',
           String(payload.summary || '').trim(),
+          JSON.stringify(teamMembers),
           sessionInfo.user.name,
           caseId,
         ]
@@ -1318,6 +1350,75 @@ export class JamtaraStore {
     return { ...hearing, createdAt: new Date().toISOString() };
   }
 
+  async updateCourtHearing(sessionInfo, roomId, hearingId, payload) {
+    const [existingHearings] = await this.pool.query(
+      'SELECT id FROM court_hearings WHERE id = ? AND room_id = ? LIMIT 1',
+      [hearingId, roomId]
+    );
+    if (!existingHearings.length) return null;
+
+    const [caseRows] = await this.pool.query(
+      'SELECT case_number FROM legal_cases WHERE id = ? AND room_id = ? LIMIT 1',
+      [payload.caseId, roomId]
+    );
+    if (!caseRows.length) return null;
+
+    const hearing = {
+      id: hearingId,
+      roomId,
+      caseId: payload.caseId,
+      caseNumber: String(payload.caseNumber || caseRows[0].case_number).trim(),
+      court: String(payload.court).trim(),
+      courtroom: String(payload.courtroom || '').trim(),
+      agenda: String(payload.agenda).trim(),
+      judge: String(payload.judge || '').trim(),
+      hearingDate: String(payload.hearingDate),
+      startTime: String(payload.startTime),
+      endTime: String(payload.endTime),
+      attendees: payload.attendees,
+      notes: String(payload.notes || '').trim(),
+    };
+
+    await this.pool.query(
+      `UPDATE court_hearings
+       SET case_id = ?, case_number = ?, court = ?, courtroom = ?, agenda = ?, judge = ?,
+           hearing_date = ?, start_time = ?, end_time = ?, attendees_json = ?, notes = ?
+       WHERE id = ? AND room_id = ?`,
+      [
+        hearing.caseId,
+        hearing.caseNumber,
+        hearing.court,
+        hearing.courtroom,
+        hearing.agenda,
+        hearing.judge,
+        hearing.hearingDate,
+        hearing.startTime,
+        hearing.endTime,
+        JSON.stringify(hearing.attendees),
+        hearing.notes,
+        hearingId,
+        roomId,
+      ]
+    );
+    const [rows] = await this.pool.query(
+      'SELECT created_by, created_at FROM court_hearings WHERE id = ? AND room_id = ? LIMIT 1',
+      [hearingId, roomId]
+    );
+    return {
+      ...hearing,
+      createdBy: rows[0]?.created_by || sessionInfo.user.name,
+      createdAt: rows[0]?.created_at || new Date().toISOString(),
+    };
+  }
+
+  async deleteCourtHearing(roomId, hearingId) {
+    const [result] = await this.pool.query(
+      'DELETE FROM court_hearings WHERE id = ? AND room_id = ?',
+      [hearingId, roomId]
+    );
+    return result.affectedRows > 0;
+  }
+
   async getHeadOverview() {
     const [rooms] = await this.queryWithTimeout(
       `SELECT r.id, r.room_number, r.name, r.division, u.name AS owner_name, u.title AS owner_title,
@@ -1338,11 +1439,16 @@ export class JamtaraStore {
     );
 
     const [pendingDrafts] = await this.queryWithTimeout(
-      `SELECT d.*, r.name AS room_name, r.room_number
+      `SELECT d.*, r.name AS room_name, r.room_number,
+              c.case_number, c.client_name,
+              dd.document_number, dd.description AS document_description,
+              dd.original_file_name, dd.file_size
        FROM legal_drafts d
        JOIN lawyer_rooms r ON r.id = d.room_id
+       LEFT JOIN legal_cases c ON c.id = d.case_id
+       LEFT JOIN legal_document_details dd ON dd.draft_id = d.id
        WHERE d.archived_at IS NULL
-         AND d.review_status IN ('Menunggu Review', 'Revisi')
+         AND d.review_status IN ('Menunggu Review', 'Revisi', 'Disetujui')
        ORDER BY d.updated_at DESC`
     );
 
@@ -1377,6 +1483,12 @@ export class JamtaraStore {
         updatedAt: d.updated_at,
         roomName: d.room_name,
         roomNumber: d.room_number,
+        caseNumber: d.case_number || '',
+        clientName: d.client_name || '',
+        documentNumber: d.document_number || '',
+        description: d.document_description || '',
+        fileName: d.original_file_name || '',
+        fileSize: d.file_size == null ? undefined : Number(d.file_size),
       })),
     };
   }

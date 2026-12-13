@@ -254,16 +254,12 @@ export const ArchivePage: React.FC<ArchivePageProps> = ({
       <div className="space-y-5">
         <section className="relative overflow-hidden rounded-2xl border border-[#D4A039]/30 bg-[radial-gradient(circle_at_82%_-20%,rgba(212,160,57,0.18),transparent_42%),linear-gradient(135deg,#0D1C30,#091729)] px-5 py-6 sm:px-7 sm:py-7">
           <div aria-hidden="true" className="absolute -right-12 -top-16 h-48 w-48 rounded-full border border-[#D4A039]/10" />
-          <div className="relative flex items-start gap-4">
+          <div className="relative flex items-center gap-4">
             <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-[#D4A039]/35 bg-[#D4A039]/10 text-[#E5BD69]">
               <Archive size={25} weight="duotone" />
             </span>
             <div>
               <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#E5BD69]">Rekaman Dokumen Hukum</p>
-              <h1 className="mt-1 font-serif-legal text-2xl font-semibold tracking-tight text-white sm:text-[2rem]">Arsip Dokumen</h1>
-              <p className="mt-2 max-w-2xl text-xs leading-5 text-white/55 sm:text-sm">
-                Kelola dokumen selesai, tinjau detail, unduh lampiran, dan pulihkan berkas ke ruang kerja aktif.
-              </p>
             </div>
           </div>
         </section>
@@ -292,7 +288,6 @@ export const ArchivePage: React.FC<ArchivePageProps> = ({
           <div className="border-b border-white/[0.08] px-4 py-4 sm:px-5">
             <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
               <div>
-                <h2 id="archive-list-heading" className="text-sm font-semibold text-white">Dokumen tersimpan</h2>
                 <p className="mt-1 text-[11px] text-white/40">{loading ? 'Memuat arsip...' : `${filteredDocuments.length} dari ${documents.length} dokumen ditampilkan`}</p>
               </div>
               <div className="grid gap-2 sm:grid-cols-2 xl:flex">

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, X } from 'lucide-react';
 import { api } from '../services/api';
 import {
   CASE_STATUSES,
@@ -7,8 +7,8 @@ import {
   DRAFT_TEMPLATES,
   LEGAL_CATEGORIES,
 } from '../data/legalTemplates';
-import type { LegalCase, LegalDraft, RoomWorkspace, TeamPerformanceReport, UserProfile } from '../types/office';
-import { escapeCsvCell, isCompletedCase, isWaitingCase } from './lawyer-workspace/helpers';
+import type { CourtHearing, LegalCase, LegalDraft, RoomWorkspace, TeamPerformanceReport, UserProfile } from '../types/office';
+import { escapeCsvCell, formatRupiahInput, isCompletedCase, isWaitingCase } from './lawyer-workspace/helpers';
 import { ChangePasswordModal } from './ChangePasswordModal';
 import { WorkspaceOverview } from './lawyer-workspace/WorkspaceOverview';
 import { CaseFormModal } from './lawyer-workspace/CaseFormModal';
@@ -18,9 +18,11 @@ import { CaseListView } from './lawyer-workspace/CaseListView';
 import { DraftsTab } from './lawyer-workspace/DraftsTab';
 import { HearingsTab } from './lawyer-workspace/HearingsTab';
 import { HearingFormModal } from './lawyer-workspace/HearingFormModal';
+import { DeleteHearingModal } from './lawyer-workspace/DeleteHearingModal';
 import { DocumentUploadModal } from './lawyer-workspace/DocumentUploadModal';
 import { DocumentInspectModal } from './lawyer-workspace/DocumentInspectModal';
 import { LogsTab } from './lawyer-workspace/LogsTab';
+import { legalTextToHtml, sanitizeLegalDocumentHtml } from '../utils/legalDocumentHtml';
 
 interface LawyerWorkspaceProps {
   user: UserProfile;
@@ -74,6 +76,7 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
     setSelectedCaseId(null);
   };
   const [bannerMsg, setBannerMsg] = useState('');
+  const bannerTimeoutRef = useRef<number | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
 
   const [currentRoomPass, setCurrentRoomPass] = useState('');
@@ -111,11 +114,12 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
   const [clientName, setClientName] = useState('');
   const [opposingParty, setOpposingParty] = useState('');
   const [category, setCategory] = useState(LEGAL_CATEGORIES[0]);
-  const [court, setCourt] = useState('PN Jakarta Selatan');
+  const [court, setCourt] = useState('');
   const [status, setStatus] = useState(CASE_STATUSES[0]);
   const [nextHearingDate, setNextHearingDate] = useState('');
   const [disputeValue, setDisputeValue] = useState('');
   const [summary, setSummary] = useState('');
+  const [caseTeamMembersText, setCaseTeamMembersText] = useState('');
   const [savingCase, setSavingCase] = useState(false);
   const [createCaseOpen, setCreateCaseOpen] = useState(false);
   const [caseError, setCaseError] = useState('');
@@ -137,15 +141,9 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
   const [legalBasis, setLegalBasis] = useState('');
   const [draftContent, setDraftContent] = useState('');
   const [evidenceList, setEvidenceList] = useState('');
-  const [submitForReview, setSubmitForReview] = useState(true);
+  const [submitForReview, setSubmitForReview] = useState(false);
   const [savingDraft, setSavingDraft] = useState(false);
-  const [documentTitle, setDocumentTitle] = useState('');
-  const [documentCaseId, setDocumentCaseId] = useState('');
-  const [documentType, setDocumentType] = useState('');
-  const [documentNumber, setDocumentNumber] = useState('');
-  const [documentDate, setDocumentDate] = useState('');
-  const [documentAccessLevel, setDocumentAccessLevel] = useState('Internal Tim Hukum');
-  const [documentDescription, setDocumentDescription] = useState('');
+  const [documentType, setDocumentType] = useState(DOC_TYPES[0]);
   const [documentFile, setDocumentFile] = useState<File | null>(null);
   const [documentFormOpen, setDocumentFormOpen] = useState(false);
   const [documentError, setDocumentError] = useState('');
@@ -172,8 +170,6 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
   const [reportStart, setReportStart] = useState(`${currentMonth}-01`);
   const [reportEnd, setReportEnd] = useState(todayDate);
   const [reportScope, setReportScope] = useState<'workspace' | 'team'>('workspace');
-  const [reportCaseFilter, setReportCaseFilter] = useState('');
-  const [reportAuthorFilter, setReportAuthorFilter] = useState('');
   const [teamReport, setTeamReport] = useState<TeamPerformanceReport | null>(null);
   const [teamReportLoading, setTeamReportLoading] = useState(false);
   const [teamReportError, setTeamReportError] = useState('');
@@ -191,6 +187,10 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
   const [hearingNotes, setHearingNotes] = useState('');
   const [hearingError, setHearingError] = useState('');
   const [savingHearing, setSavingHearing] = useState(false);
+  const [editingHearingId, setEditingHearingId] = useState<string | null>(null);
+  const [deleteHearingTarget, setDeleteHearingTarget] = useState<CourtHearing | null>(null);
+  const [deleteHearingError, setDeleteHearingError] = useState('');
+  const [deletingHearing, setDeletingHearing] = useState(false);
 
   useEffect(() => {
     if (!isHead || reportScope !== 'team') return;
@@ -223,8 +223,16 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
   const notify = (msg: string) => {
     setErrorMsg('');
     setBannerMsg(msg);
-    setTimeout(() => setBannerMsg(''), 4000);
+    if (bannerTimeoutRef.current !== null) window.clearTimeout(bannerTimeoutRef.current);
+    bannerTimeoutRef.current = window.setTimeout(() => {
+      setBannerMsg('');
+      bannerTimeoutRef.current = null;
+    }, 4000);
   };
+
+  useEffect(() => () => {
+    if (bannerTimeoutRef.current !== null) window.clearTimeout(bannerTimeoutRef.current);
+  }, []);
 
   const handleSaveCase = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -232,6 +240,10 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
     setCaseError('');
     setErrorMsg('');
     const caseIdToUpdate = editingCaseId;
+    const teamMembers = caseTeamMembersText
+      .split(/\r?\n/)
+      .map((member) => member.trim())
+      .filter(Boolean);
     const payload = {
       caseNumber,
       clientName,
@@ -240,8 +252,9 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
       court,
       status,
       nextHearingDate,
-      disputeValue,
+      disputeValue: disputeValue ? `Rp ${disputeValue}` : '',
       summary,
+      teamMembers,
     };
     try {
       if (caseIdToUpdate) {
@@ -271,13 +284,14 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
     setClientName('');
     setOpposingParty('');
     setCategory(LEGAL_CATEGORIES[0]);
-    setCourt('PN Jakarta Selatan');
+    setCourt('');
     setStatus(CASE_STATUSES[0]);
     setNextHearingDate('');
     setDisputeValue('');
     setSummary('');
+    setCaseTeamMembersText(workspace.room.ownerName);
     setCaseError('');
-  }, []);
+  }, [workspace.room.ownerName]);
 
   const openEditCase = (caseItem: LegalCase) => {
     setEditingCaseId(caseItem.id);
@@ -288,8 +302,9 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
     setCourt(caseItem.court);
     setStatus(caseItem.status);
     setNextHearingDate(caseItem.nextHearingDate?.slice(0, 10) || '');
-    setDisputeValue(caseItem.disputeValue === '-' ? '' : caseItem.disputeValue);
+    setDisputeValue(formatRupiahInput(caseItem.disputeValue));
     setSummary(caseItem.summary);
+    setCaseTeamMembersText(caseItem.teamMembers?.join('\n') ?? workspace.room.ownerName);
     setCaseError('');
     setCreateCaseOpen(true);
   };
@@ -376,12 +391,6 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
     .filter((log) => !log.billable)
     .reduce((sum, log) => sum + Number(log.hours || 0), 0);
   const periodTotalHours = periodBillableHours + periodInternalHours;
-  const reportCaseOptions = Array.from(new Set(periodWorkLogs.map((log) => log.caseNumber).filter(Boolean)));
-  const reportAuthorOptions = Array.from(new Set(periodWorkLogs.map((log) => log.authorName).filter(Boolean)));
-  const filteredPeriodWorkLogs = periodWorkLogs.filter((log) =>
-    (!reportCaseFilter || log.caseNumber === reportCaseFilter)
-    && (!reportAuthorFilter || log.authorName === reportAuthorFilter)
-  );
   const caseCategories = Array.from(new Set(workspace.cases.map((caseItem) => caseItem.category).filter(Boolean)));
   const caseCourts = Array.from(new Set(workspace.cases.map((caseItem) => caseItem.court).filter(Boolean)));
   const normalizedCaseSearch = caseSearch.trim().toLocaleLowerCase('id-ID');
@@ -508,24 +517,27 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
     }
   };
 
-  const handleApplyTemplate = () => {
-    const tpl = DRAFT_TEMPLATES[docType];
+  const handleApplyTemplate = (templateType = docType) => {
+    const tpl = DRAFT_TEMPLATES[templateType];
+    setDocType(templateType);
     const selectedCase = workspace.cases.find((caseItem) => caseItem.id === linkedCaseId);
     const caseHeader = selectedCase
       ? `DATA PERKARA (TELAH TERISI—WAJIB DIPERIKSA):\nNomor perkara: ${selectedCase.caseNumber || '[Belum tersedia]'}\nKlien/Penggugat/Pemohon: ${selectedCase.clientName || '[Belum tersedia]'}\nPihak lawan/Tergugat/Termohon: ${selectedCase.opposingParty || '[Belum tersedia]'}\nKategori: ${selectedCase.category || '[Belum tersedia]'}\nPengadilan/Instansi: ${selectedCase.court || '[Belum tersedia]'}\nRingkasan: ${selectedCase.summary || '[Ringkasan belum diisi]'}\n`
       : 'DATA PERKARA:\n[Pilih perkara dan terapkan format kembali agar data perkara terisi secara otomatis].\n';
-    if (!draftTitle.trim() && selectedCase) {
-      setDraftTitle(`${docType} — ${selectedCase.caseNumber}`);
+    if ((!draftTitle.trim() || DOC_TYPES.includes(draftTitle)) && selectedCase) {
+      setDraftTitle(`${templateType} — ${selectedCase.caseNumber}`);
+    } else if (!draftTitle.trim()) {
+      setDraftTitle(templateType);
     }
     if (!tpl) {
       setLegalBasis('[Wajib diverifikasi]: dasar hukum, kewenangan, dan sumber hukum yang relevan serta masih berlaku.');
-      setDraftContent(
-        `${caseHeader}\nISI DRAF ${docType.toUpperCase()}:\n\n1. IDENTITAS DAN FAKTA YANG TELAH DIVERIFIKASI:\n[Isi identitas, kronologi, dan fakta yang dapat dibuktikan].\n\n2. PERMOHONAN / JUDUL ARGUMENTASI:\n[Nyatakan permintaan atau isu yang perlu ditanggapi].\n\n3. ALAT BUKTI:\n[Daftar bukti dan lampiran yang tersedia].\n\n4. DASAR HUKUM:\n[Isi hanya sumber hukum yang telah diperiksa dan diverifikasi].\n\n5. CATATAN PENYUSUN:\n[Cantumkan fakta, permohonan, atau kutipan yang masih memerlukan konfirmasi].`
-      );
+      setDraftContent(legalTextToHtml(
+        `${caseHeader}\nISI DRAF ${templateType.toUpperCase()}:\n\n1. IDENTITAS DAN FAKTA YANG TELAH DIVERIFIKASI:\n[Isi identitas, kronologi, dan fakta yang dapat dibuktikan].\n\n2. PERMOHONAN / JUDUL ARGUMENTASI:\n[Nyatakan permintaan atau isu yang perlu ditanggapi].\n\n3. ALAT BUKTI:\n[Daftar bukti dan lampiran yang tersedia].\n\n4. DASAR HUKUM:\n[Isi hanya sumber hukum yang telah diperiksa dan diverifikasi].\n\n5. CATATAN PENYUSUN:\n[Cantumkan fakta, permohonan, atau kutipan yang masih memerlukan konfirmasi].`
+      ));
       return;
     }
     setLegalBasis(`${tpl.legalBasis}\n\nCATATAN: Periksa ulang sumber, kedudukan hukum, dan relevansi sebelum dokumen diajukan.`);
-    setDraftContent(`${caseHeader}\n${tpl.content}`);
+    setDraftContent(legalTextToHtml(`${caseHeader}\n${tpl.content}`));
   };
 
   const handleCreateDraft = async (e: React.FormEvent) => {
@@ -538,7 +550,7 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
         docType,
         caseId: linkedCaseId || null,
         legalBasis,
-        content: draftContent,
+        content: sanitizeLegalDocumentHtml(draftContent),
         evidenceList,
         submitForReview,
       });
@@ -548,6 +560,8 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
       setLegalBasis('');
       setDraftContent('');
       setEvidenceList('');
+      setSubmitForReview(false);
+      setShowDraftComposer(false);
       await onRefresh();
       notify(
         submitForReview
@@ -562,13 +576,7 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
   };
 
   const resetDocumentForm = useCallback(() => {
-    setDocumentTitle('');
-    setDocumentCaseId('');
-    setDocumentType('');
-    setDocumentNumber('');
-    setDocumentDate('');
-    setDocumentAccessLevel('Internal Tim Hukum');
-    setDocumentDescription('');
+    setDocumentType(DOC_TYPES[0]);
     setDocumentFile(null);
     setDocumentError('');
     if (documentFileInput.current) documentFileInput.current.value = '';
@@ -609,23 +617,24 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
 
     setSavingDocument(true);
     try {
+      if (!selectedCase) throw new Error('Pilih perkara sebelum mengunggah dokumen.');
       await api.createUploadedDocument(
         workspace.room.id,
         {
-          caseId: documentCaseId,
-          title: documentTitle,
+          caseId: selectedCase.id,
+          title: documentFile.name.replace(/\.[^.]+$/, ''),
           docType: documentType,
-          documentNumber,
-          documentDate,
-          accessLevel: documentAccessLevel,
-          description: documentDescription,
+          documentNumber: '',
+          documentDate: todayDate,
+          accessLevel: 'Internal Tim Hukum',
+          description: '',
           fileName: documentFile.name,
         },
         documentFile
       );
       setDocumentFormOpen(false);
       resetDocumentForm();
-      notify('Dokumen berhasil disimpan di ruang kerja.');
+      notify('Dokumen berhasil diunggah dan dikirim untuk review Kepala Pengacara.');
       try {
         await onRefresh();
       } catch (error) {
@@ -758,7 +767,7 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
         hearing.notes,
         '',
       ]));
-      filteredPeriodWorkLogs.forEach((log) => rows.push([
+      periodWorkLogs.forEach((log) => rows.push([
         'Log Kerja',
         log.date,
         log.caseNumber,
@@ -782,7 +791,7 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
-  const handleCreateLog = async (e: React.FormEvent) => {
+  const handleCreateLog = async (e: React.FormEvent): Promise<boolean> => {
     e.preventDefault();
     setSavingLog(true);
     setErrorMsg('');
@@ -796,14 +805,17 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
       setLogActivity('');
       await onRefresh();
       notify('Catatan jam kerja advokat berhasil disimpan.');
+      return true;
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Gagal menyimpan log kerja.');
+      return false;
     } finally {
       setSavingLog(false);
     }
   };
 
   const resetHearingForm = useCallback(() => {
+    setEditingHearingId(null);
     setHearingCaseId('');
     setHearingCaseNumber('');
     setHearingCourt('');
@@ -817,6 +829,23 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
     setHearingNotes('');
     setHearingError('');
   }, []);
+
+  const openEditHearing = (hearing: CourtHearing) => {
+    resetHearingForm();
+    setEditingHearingId(hearing.id);
+    setHearingCaseId(hearing.caseId);
+    setHearingCaseNumber(hearing.caseNumber);
+    setHearingCourt(hearing.court);
+    setHearingCourtroom(hearing.courtroom);
+    setHearingAgenda(hearing.agenda);
+    setHearingJudge(hearing.judge);
+    setHearingDate(hearing.hearingDate.slice(0, 10));
+    setHearingStartTime(hearing.startTime.slice(0, 5));
+    setHearingEndTime(hearing.endTime.slice(0, 5));
+    setHearingAttendees([...hearing.attendees]);
+    setHearingNotes(hearing.notes);
+    setHearingFormOpen(true);
+  };
 
   const closeHearingDialog = useCallback(() => {
     if (savingHearing) return;
@@ -833,7 +862,7 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
     return () => document.removeEventListener('keydown', closeOnEscape);
   }, [hearingFormOpen, closeHearingDialog]);
 
-  const handleCreateHearing = async (event: React.FormEvent) => {
+  const handleSaveHearing = async (event: React.FormEvent) => {
     event.preventDefault();
     setHearingError('');
     if (hearingEndTime <= hearingStartTime) {
@@ -843,7 +872,7 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
 
     setSavingHearing(true);
     try {
-      await api.createCourtHearing(workspace.room.id, {
+      const payload = {
         caseId: hearingCaseId,
         caseNumber: hearingCaseNumber,
         court: hearingCourt,
@@ -855,10 +884,15 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
         endTime: hearingEndTime,
         attendees: hearingAttendees,
         notes: hearingNotes,
-      });
+      };
+      if (editingHearingId) {
+        await api.updateCourtHearing(workspace.room.id, editingHearingId, payload);
+      } else {
+        await api.createCourtHearing(workspace.room.id, payload);
+      }
       setHearingFormOpen(false);
       resetHearingForm();
-      notify('Jadwal sidang berhasil disimpan.');
+      notify(editingHearingId ? 'Perubahan jadwal sidang berhasil disimpan.' : 'Jadwal sidang berhasil disimpan.');
       try {
         await onRefresh();
       } catch (error) {
@@ -869,6 +903,28 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
       setHearingError(error instanceof Error ? error.message : 'Jadwal sidang gagal disimpan.');
     } finally {
       setSavingHearing(false);
+    }
+  };
+
+  const handleDeleteHearing = async () => {
+    if (!deleteHearingTarget) return;
+    setDeletingHearing(true);
+    setDeleteHearingError('');
+    try {
+      await api.deleteCourtHearing(workspace.room.id, deleteHearingTarget.id);
+      const deletedAgenda = deleteHearingTarget.agenda;
+      setDeleteHearingTarget(null);
+      notify(`Jadwal sidang "${deletedAgenda}" berhasil dihapus.`);
+      try {
+        await onRefresh();
+      } catch (error) {
+        const detail = error instanceof Error ? ` ${error.message}` : '';
+        setErrorMsg(`Jadwal dihapus, tetapi daftar belum dapat diperbarui.${detail}`);
+      }
+    } catch (error) {
+      setDeleteHearingError(error instanceof Error ? error.message : 'Jadwal sidang gagal dihapus.');
+    } finally {
+      setDeletingHearing(false);
     }
   };
 
@@ -968,9 +1024,12 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
 
       {/* Alerts */}
       {bannerMsg && (
-        <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-xs font-medium text-emerald-800 flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 shrink-0" />
-          {bannerMsg}
+        <div role="status" aria-live="polite" className="animate-toast-slide-in fixed bottom-5 right-5 z-[120] flex w-[calc(100vw-2.5rem)] max-w-sm items-start gap-3 rounded-xl border border-emerald-400/30 bg-[#0C1C30]/95 px-4 py-3.5 text-sm font-medium text-white shadow-[0_18px_50px_rgba(0,0,0,0.45)] backdrop-blur-xl">
+          <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-300" />
+          <span className="flex-1 leading-5">{bannerMsg}</span>
+          <button type="button" aria-label="Tutup notifikasi" onClick={() => setBannerMsg('')} className="-mr-1 -mt-1 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-white/50 transition hover:bg-white/[0.08] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300">
+            <X className="h-4 w-4" />
+          </button>
         </div>
       )}
       {errorMsg && (
@@ -996,6 +1055,17 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
             historyEntries={caseHistoryEntries}
             onBack={() => setSelectedCaseId(null)}
             onSelectTab={setCaseDetailTab}
+            onStatusChange={(nextStatus) => void handleStatusChange(selectedCase.id, nextStatus)}
+            onEditTeam={() => openEditCase(selectedCase)}
+            onEditHearing={openEditHearing}
+            onDeleteHearing={(hearing) => {
+              setDeleteHearingError('');
+              setDeleteHearingTarget(hearing);
+            }}
+            onUploadDocument={() => {
+              resetDocumentForm();
+              setDocumentFormOpen(true);
+            }}
           />
         ) : (
         <CaseListView
@@ -1041,7 +1111,8 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
           createCaseDialog={createCaseOpen && (
             <CaseFormModal
               roomNumber={workspace.room.roomNumber}
-              ownerLabel={`${workspace.room.ownerName}${workspace.room.ownerTitle ? ` · ${workspace.room.ownerTitle}` : ''}`}
+              teamMembersText={caseTeamMembersText}
+              setTeamMembersText={setCaseTeamMembersText}
               editingCaseId={editingCaseId}
               caseNumber={caseNumber}
               setCaseNumber={setCaseNumber}
@@ -1120,10 +1191,6 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
           onDownloadDocument={(draft) => void handleDownloadDocument(draft)}
           onReviewDraft={(draftId, reviewStatus) => void handleReviewDraft(draftId, reviewStatus)}
           onArchiveDraft={(draftId) => void handleArchiveDraft(draftId)}
-          onOpenUpload={() => {
-            resetDocumentForm();
-            setDocumentFormOpen(true);
-          }}
           onInspectDocument={setInspectingDocument}
         />
       )}
@@ -1135,6 +1202,11 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
           onCreateHearing={() => {
             resetHearingForm();
             setHearingFormOpen(true);
+          }}
+          onEditHearing={openEditHearing}
+          onDeleteHearing={(hearing) => {
+            setDeleteHearingError('');
+            setDeleteHearingTarget(hearing);
           }}
         />
       )}
@@ -1166,29 +1238,31 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
           setHearingNotes={setHearingNotes}
           hearingError={hearingError}
           savingHearing={savingHearing}
+          isEditing={Boolean(editingHearingId)}
           onClose={closeHearingDialog}
-          onSubmit={handleCreateHearing}
+          onSubmit={handleSaveHearing}
         />
       )}
 
-      {documentFormOpen && (
+      {deleteHearingTarget && (
+        <DeleteHearingModal
+          hearing={deleteHearingTarget}
+          deleting={deletingHearing}
+          error={deleteHearingError}
+          onClose={() => {
+            if (deletingHearing) return;
+            setDeleteHearingTarget(null);
+            setDeleteHearingError('');
+          }}
+          onConfirm={() => void handleDeleteHearing()}
+        />
+      )}
+
+      {documentFormOpen && selectedCase && (
         <DocumentUploadModal
-          workspace={workspace}
-          isHead={isHead}
-          documentCaseId={documentCaseId}
-          setDocumentCaseId={setDocumentCaseId}
-          documentNumber={documentNumber}
-          setDocumentNumber={setDocumentNumber}
+          caseItem={selectedCase}
           documentType={documentType}
           setDocumentType={setDocumentType}
-          documentDate={documentDate}
-          setDocumentDate={setDocumentDate}
-          documentTitle={documentTitle}
-          setDocumentTitle={setDocumentTitle}
-          documentAccessLevel={documentAccessLevel}
-          setDocumentAccessLevel={setDocumentAccessLevel}
-          documentDescription={documentDescription}
-          setDocumentDescription={setDocumentDescription}
           documentFile={documentFile}
           setDocumentFile={setDocumentFile}
           documentFileInput={documentFileInput}
@@ -1219,15 +1293,10 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
           setReportEnd={setReportEnd}
           reportScope={reportScope}
           setReportScope={setReportScope}
-          reportCaseFilter={reportCaseFilter}
-          setReportCaseFilter={setReportCaseFilter}
-          reportAuthorFilter={reportAuthorFilter}
-          setReportAuthorFilter={setReportAuthorFilter}
-          reportCaseOptions={reportCaseOptions}
-          reportAuthorOptions={reportAuthorOptions}
           teamReport={teamReport}
           teamReportLoading={teamReportLoading}
           teamReportError={teamReportError}
+          cases={workspace.cases}
           activeWorkspaceCaseCount={activeWorkspaceCaseCount}
           completedCaseCount={completedCaseCount}
           periodDocuments={periodDocuments}
@@ -1235,8 +1304,6 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
           periodWorkLogs={periodWorkLogs}
           periodTotalHours={periodTotalHours}
           periodBillableHours={periodBillableHours}
-          periodInternalHours={periodInternalHours}
-          filteredPeriodWorkLogs={filteredPeriodWorkLogs}
           logCaseNum={logCaseNum}
           setLogCaseNum={setLogCaseNum}
           logHours={logHours}

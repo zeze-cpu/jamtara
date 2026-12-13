@@ -54,25 +54,14 @@ export const OfficeDirectory: React.FC<OfficeDirectoryProps> = ({
     return (
       <HeadLawyerShell user={user} activeTab="directory" onSelectTab={onSelectTab} onLogout={onLogout} onOpenRoom={onOpenRoom}>
         <div className="space-y-4 text-white">
-          <header className="flex flex-col gap-3 border-b border-white/[0.1] pb-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-            <div>
-              <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.2em] text-[#E5BD69]">Ruang kerja <span className="px-1 text-white/30">/</span> Tim hukum</p>
-            </div>
-            <div className="flex w-full shrink-0 items-center gap-2.5 rounded-lg border border-white/[0.1] bg-[#0C1C30] px-3 py-2 sm:w-auto">
-              <UsersThree size={17} weight="duotone" className="text-[#E5BD69]" />
-              <span className="text-sm font-bold leading-none text-white">{rooms.length}</span>
-              <span className="text-[10px] text-white/45">ruang tersedia</span>
-            </div>
-          </header>
-
-          <section className="overflow-hidden rounded-xl border border-white/[0.09] bg-[#0C1C30]">
-            <div className="flex flex-col gap-4 border-b border-white/[0.08] p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+          <section className="overflow-hidden rounded-2xl border border-white/[0.1] bg-[#0C1C30] shadow-[0_18px_46px_rgba(0,0,0,.2)]">
+            <div className="flex flex-col gap-3 border-b border-white/[0.08] p-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
               <div className="flex items-center gap-2.5">
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#D4A039]/[0.13] text-[#E5BD69]">
                   <UsersThree size={17} weight="duotone" />
                 </span>
                 <div>
-                  <h2 className="text-sm font-semibold text-white">Daftar ruang kerja</h2>
+                  <h2 className="text-sm font-semibold text-white">Daftar ruang kerja <span className="ml-1.5 text-[10px] font-medium text-white/45">{rooms.length} ruang</span></h2>
                 </div>
               </div>
               <label className="relative block w-full sm:max-w-xs">

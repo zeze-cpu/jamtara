@@ -2,6 +2,7 @@ import React from 'react';
 import { Download, X } from 'lucide-react';
 import type { LegalDraft, RoomWorkspace } from '../../types/office';
 import { formatCaseDate } from './helpers';
+import { sanitizeLegalDocumentHtml } from '../../utils/legalDocumentHtml';
 
 interface DocumentInspectModalProps {
   workspace: RoomWorkspace;
@@ -102,7 +103,7 @@ export const DocumentInspectModal: React.FC<DocumentInspectModalProps> = ({
         {doc.content && (
           <div className="rounded-xl border border-[#E2DAC6] bg-[#FAF8F3] p-4">
             <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#8A6420]">Isi lengkap tersimpan</h3>
-            <pre className="mt-3 whitespace-pre-wrap break-words font-sans text-xs leading-5 text-[#0F1F38]">{doc.content}</pre>
+            <div className="legal-review-content mt-3 break-words text-xs leading-5 text-[#0F1F38]" dangerouslySetInnerHTML={{ __html: sanitizeLegalDocumentHtml(doc.content) }} />
           </div>
         )}
 
