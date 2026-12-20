@@ -4,12 +4,21 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
-import cors from 'cors';
 import { DOCUMENT_UPLOAD_DIR, JamtaraStore } from './store.mjs';
 import { createOfficeRouter } from './office-routes.mjs';
 import { createIceServerConfig } from './ice-servers.mjs';
-import { createLoginGuard } from './login-throttle.mjs';
+import {
+  createLoginGuard,
+  createRateLimiter,
+  formatRetryAfter,
+} from './login-throttle.mjs';
 import { createLoginHandler } from './login-route.mjs';
+import { createOriginPolicy } from './origin-policy.mjs';
+import {
+  getSessionTokenFromCookie,
+  serializeClearedSessionCookie,
+  serializeSessionCookie,
+} from './http-cookie.mjs';
 import {
   attachMeetingWebSocket,
   closeMeetingRoom,
@@ -21,6 +30,39 @@ const PORT = Number(process.env.PORT || 4000);
 
 const app = express();
 const store = new JamtaraStore();
+
+// Header keamanan dasar (audit P1). CSP hanya dipasang di produksi karena
+// halaman dikembangkan lewat server Vite (bukan Express) saat `npm run dev`.
+app.disable('x-powered-by');
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(self), microphone=(self), display-capture=(self), geolocation=()');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  if (process.env.NODE_ENV === 'production') {
+    res.setHeader('Strict-Transport-Security', 'max-age=15552000; includeSubDomains');
+    res.setHeader(
+      'Content-Security-Policy',
+      [
+        "default-src 'self'",
+        "script-src 'self'",
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+        "font-src 'self' https://fonts.gstatic.com data:",
+        "img-src 'self' data: blob: https:",
+        "media-src 'self' blob:",
+        "worker-src 'self' blob:",
+        "connect-src 'self' ws: wss:",
+        "navigate-to 'self' blob:",
+        "object-src 'none'",
+        "base-uri 'self'",
+        "form-action 'self'",
+        "frame-ancestors 'none'",
+      ].join('; ')
+    );
+  }
+  next();
+});
 
 // Nilai env yang tidak valid diabaikan agar salah ketik tidak menjatuhkan server;
 // batasnya tetap memakai bawaan yang aman.
@@ -45,23 +87,143 @@ const loginGuard = createLoginGuard({
   trustLoopback: process.env.LOGIN_TRUST_LOOPBACK !== 'false',
 });
 
-const allowedOrigins = new Set(
-  (process.env.CORS_ORIGIN || '')
-    .split(',')
-    .map((origin) => origin.trim())
-    .filter(Boolean)
-);
-app.use(cors({
-  origin(origin, callback) {
-    callback(null, !origin || allowedOrigins.has(origin));
-  },
-}));
+const CASE_STATUSES = new Set([
+  'Konsultasi Awal',
+  'Pengumpulan Bukti',
+  'Mediasi',
+  'Sidang Pembuktian',
+  'Finalisasi Kontrak',
+  'Putusan / Selesai',
+]);
+
+const CASE_FIELD_LIMITS = [
+  { field: 'caseNumber', maxLength: 120, label: 'Nomor perkara' },
+  { field: 'clientName', maxLength: 180, label: 'Nama klien' },
+  { field: 'opposingParty', maxLength: 180, label: 'Pihak lawan' },
+  { field: 'category', maxLength: 120, label: 'Jenis perkara' },
+  { field: 'court', maxLength: 150, label: 'Pengadilan' },
+  { field: 'status', maxLength: 80, label: 'Status perkara' },
+  { field: 'nextHearingDate', maxLength: 32, label: 'Tanggal sidang' },
+  { field: 'disputeValue', maxLength: 80, label: 'Nilai sengketa' },
+  { field: 'summary', maxLength: 1000, label: 'Uraian perkara' },
+];
+
+const REVIEW_STATUSES = new Set(['Draft', 'Menunggu Review', 'Disetujui', 'Revisi']);
+
+/**
+ * Validasi bersama untuk POST dan PUT perkara (audit #6 dan #9).
+ * Mengembalikan pesan kesalahan, atau null bila payload valid.
+ *
+ * @param {any} payload
+ * @param {{ requireCaseNumber?: boolean }} [options]
+ * @returns {string | null}
+ */
+function validateCasePayload(payload, { requireCaseNumber = false } = {}) {
+  const body = payload || {};
+  if (requireCaseNumber && !String(body.caseNumber || '').trim()) {
+    return 'Nomor perkara wajib diisi.';
+  }
+  if (!String(body.clientName || '').trim()) {
+    return 'Nama klien wajib diisi.';
+  }
+  for (const { field, maxLength, label } of CASE_FIELD_LIMITS) {
+    if (String(body[field] || '').length > maxLength) {
+      return `${label} maksimal ${maxLength} karakter.`;
+    }
+  }
+  const status = String(body.status || '').trim();
+  if (status && !CASE_STATUSES.has(status)) {
+    return 'Status perkara tidak valid.';
+  }
+  if (
+    body.teamMembers !== undefined &&
+    (!Array.isArray(body.teamMembers) ||
+      body.teamMembers.length > 30 ||
+      body.teamMembers.some(
+        (member) => typeof member !== 'string' || member.trim().length > 120
+      ))
+  ) {
+    return 'Daftar tim penanganan tidak valid.';
+  }
+  return null;
+}
+
+// Cookie sesi: HttpOnly + SameSite=Lax (audit P1 #7). Secure hanya di produksi
+// karena pengembangan lokal berjalan di HTTP.
+const secureCookies = process.env.NODE_ENV === 'production';
+const originPolicy = createOriginPolicy({
+  allowedOrigins: (process.env.CORS_ORIGIN || '').split(','),
+  development: process.env.NODE_ENV === 'development',
+});
+
+// CORS ketat (audit P1 #10): origin yang tidak dikenal ditolak, bukan hanya
+// diabaikan. Request tanpa Origin tetap diizinkan untuk deployment satu origin
+// (browser tidak mengirim Origin pada GET same-origin), tetapi request yang
+// mengubah data di produksi wajib menyertakan Origin agar permintaan lintas
+// situs tidak lolos hanya karena tidak punya header itu.
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+  res.setHeader('Vary', 'Origin');
+
+  if (origin && !originPolicy.isAllowed(origin, req)) {
+    return res.status(403).json({ error: 'Origin permintaan tidak diizinkan.' });
+  }
+  if (!origin && process.env.NODE_ENV === 'production' &&
+      !['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+    return res.status(403).json({ error: 'Permintaan tanpa Origin ditolak.' });
+  }
+
+  if (origin) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
+  }
+
+  if (req.method === 'OPTIONS') {
+    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
+    res.setHeader(
+      'Access-Control-Allow-Headers',
+      'Content-Type, Authorization, X-Document-Metadata'
+    );
+    res.setHeader('Access-Control-Max-Age', '600');
+    return res.status(204).end();
+  }
+
+  return next();
+});
 app.use(express.json({ limit: '2mb' }));
+
+// Pembatas perubahan sandi akun/ruangan (audit P1 #9). Hanya percobaan dengan
+// sandi saat ini yang salah yang dihitung, agar pengguna yang baru saja salah
+// ketik tidak langsung terkunci.
+const passwordChangeLimiter = createRateLimiter({
+  maxFailures: positiveIntFromEnv('PASSWORD_MAX_FAILURES', 5),
+  windowMs: 15 * 60 * 1000,
+  lockoutMs: 15 * 60 * 1000,
+});
+
+function passwordChangeKey(req) {
+  return `password:${req.sessionInfo?.user?.id || 'unknown'}`;
+}
+
+function rejectIfPasswordLocked(req, res) {
+  const gate = passwordChangeLimiter.check(passwordChangeKey(req));
+  if (gate.allowed) return false;
+  res.setHeader('Retry-After', String(Math.max(1, gate.retryAfterSeconds)));
+  res.status(429).json({
+    error: `Terlalu banyak percobaan ubah sandi. Coba lagi dalam ${formatRetryAfter(gate.retryAfterSeconds)}.`,
+  });
+  return true;
+}
+
+function recordPasswordFailure(req) {
+  passwordChangeLimiter.recordFailure(passwordChangeKey(req));
+}
 
 async function requireAuth(req, res, next) {
   try {
     const header = req.headers.authorization || '';
-    const token = header.startsWith('Bearer ') ? header.slice(7) : '';
+    const bearerToken = header.startsWith('Bearer ') ? header.slice(7) : '';
+    const token = bearerToken || getSessionTokenFromCookie(req.headers.cookie);
     const sessionInfo = await store.getSession(token);
     if (!sessionInfo) {
       return res.status(401).json({ error: 'Sesi tidak valid atau telah berakhir. Silakan masuk kembali.' });
@@ -89,6 +251,18 @@ app.post(
   createLoginHandler({
     guard: loginGuard,
     authenticate: (username, password) => store.authenticate(username, password),
+    onSuccess: (req, res, result) => {
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader(
+        'Set-Cookie',
+        serializeSessionCookie(result.token, {
+          remember: Boolean(req.body?.remember),
+          secure: secureCookies,
+        })
+      );
+      // Token tidak dikirim ke JavaScript; autentikasi berikutnya memakai cookie.
+      return { user: result.user };
+    },
   })
 );
 
@@ -99,6 +273,7 @@ app.get('/api/auth/me', requireAuth, (req, res) => {
 app.post('/api/auth/logout', requireAuth, async (req, res, next) => {
   try {
     await store.logout(req.token);
+    res.setHeader('Set-Cookie', serializeClearedSessionCookie({ secure: secureCookies }));
     res.json({ ok: true });
   } catch (err) {
     next(err);
@@ -123,7 +298,7 @@ app.get('/api/rooms/:roomId/workspace', requireAuth, async (req, res, next) => {
         locked: true,
       });
     }
-    const workspace = await store.getRoomWorkspace(req.sessionInfo, roomId);
+    const workspace = await store.getRoomWorkspace(req.sessionInfo, roomId, req.query);
     if (!workspace) {
       return res.status(404).json({ error: 'Ruang kerja tidak ditemukan.' });
     }
@@ -135,6 +310,7 @@ app.get('/api/rooms/:roomId/workspace', requireAuth, async (req, res, next) => {
 
 app.post('/api/rooms/:roomId/change-password', requireAuth, async (req, res, next) => {
   try {
+    if (rejectIfPasswordLocked(req, res)) return;
     const { roomId } = req.params;
     const { currentPassword, newPassword } = req.body || {};
     const result = await store.changeRoomPassword(
@@ -144,8 +320,13 @@ app.post('/api/rooms/:roomId/change-password', requireAuth, async (req, res, nex
       newPassword
     );
     if (!result.ok) {
+      if (result.reason === 'INVALID_PASSWORD') {
+        recordPasswordFailure(req);
+        if (rejectIfPasswordLocked(req, res)) return;
+      }
       return res.status(result.status).json({ error: result.error });
     }
+    passwordChangeLimiter.reset(passwordChangeKey(req));
     res.json({ ok: true, message: 'Sandi ruang kerja berhasil diperbarui.' });
   } catch (err) {
     next(err);
@@ -158,15 +339,9 @@ app.post('/api/rooms/:roomId/cases', requireAuth, async (req, res, next) => {
     if (!(await store.hasRoomAccess(req.sessionInfo, roomId))) {
       return res.status(403).json({ error: 'Akses ruang kerja belum dibuka.' });
     }
-    if (!req.body?.clientName) {
-      return res.status(400).json({ error: 'Nama klien wajib diisi.' });
-    }
-    if (req.body.teamMembers !== undefined && (
-      !Array.isArray(req.body.teamMembers) ||
-      req.body.teamMembers.length > 30 ||
-      req.body.teamMembers.some((member) => typeof member !== 'string' || member.trim().length > 120)
-    )) {
-      return res.status(400).json({ error: 'Daftar tim penanganan tidak valid.' });
+    const validationError = validateCasePayload(req.body || {});
+    if (validationError) {
+      return res.status(400).json({ error: validationError });
     }
     const created = await store.addCase(req.sessionInfo, roomId, req.body);
     res.status(201).json({ caseItem: created });
@@ -184,15 +359,7 @@ app.patch('/api/cases/:caseId', requireAuth, async (req, res, next) => {
     }
 
     const status = typeof req.body?.status === 'string' ? req.body.status.trim() : '';
-    const allowedStatuses = new Set([
-      'Konsultasi Awal',
-      'Pengumpulan Bukti',
-      'Mediasi',
-      'Sidang Pembuktian',
-      'Finalisasi Kontrak',
-      'Putusan / Selesai',
-    ]);
-    if (!allowedStatuses.has(status)) {
+    if (!CASE_STATUSES.has(status)) {
       return res.status(400).json({ error: 'Status perkara tidak valid.' });
     }
 
@@ -213,32 +380,9 @@ app.put('/api/cases/:caseId', requireAuth, async (req, res, next) => {
     }
 
     const payload = req.body || {};
-    if (!String(payload.caseNumber || '').trim() || !String(payload.clientName || '').trim()) {
-      return res.status(400).json({ error: 'Nomor perkara dan nama klien wajib diisi.' });
-    }
-    /** @type {[string, number, string][]} */
-    const fieldLimits = [
-      ['caseNumber', 120, 'Nomor perkara'],
-      ['clientName', 180, 'Nama klien'],
-      ['opposingParty', 180, 'Pihak lawan'],
-      ['category', 120, 'Jenis perkara'],
-      ['court', 150, 'Pengadilan'],
-      ['status', 80, 'Status perkara'],
-      ['nextHearingDate', 32, 'Tanggal sidang'],
-      ['disputeValue', 80, 'Nilai sengketa'],
-      ['summary', 1000, 'Uraian perkara'],
-    ];
-    for (const [field, maxLength, label] of fieldLimits) {
-      if (String(payload[field] || '').length > maxLength) {
-        return res.status(400).json({ error: `${label} maksimal ${maxLength} karakter.` });
-      }
-    }
-    if (payload.teamMembers !== undefined && (
-      !Array.isArray(payload.teamMembers) ||
-      payload.teamMembers.length > 30 ||
-      payload.teamMembers.some((member) => typeof member !== 'string' || member.trim().length > 120)
-    )) {
-      return res.status(400).json({ error: 'Daftar tim penanganan tidak valid.' });
+    const validationError = validateCasePayload(payload, { requireCaseNumber: true });
+    if (validationError) {
+      return res.status(400).json({ error: validationError });
     }
 
     const updated = await store.updateCase(req.sessionInfo, req.params.caseId, payload);
@@ -270,11 +414,23 @@ app.post('/api/drafts/:draftId/review', requireAuth, async (req, res, next) => {
     if (req.sessionInfo.user.role !== 'KEPALA_PENGACARA') {
       return res.status(403).json({ error: 'Hanya Kepala Pengacara yang berwenang memberi status review berkas.' });
     }
-    const { reviewStatus, headLawyerNote } = req.body || {};
+    const { reviewStatus: rawReviewStatus, headLawyerNote } = req.body || {};
+    const reviewStatus = String(rawReviewStatus || '').trim() || 'Disetujui';
+    if (!REVIEW_STATUSES.has(reviewStatus)) {
+      return res.status(400).json({
+        error: 'Status review tidak valid. Gunakan Draft, Menunggu Review, Disetujui, atau Revisi.',
+      });
+    }
+    const note = headLawyerNote === undefined || headLawyerNote === null
+      ? ''
+      : String(headLawyerNote);
+    if (note.length > 20000) {
+      return res.status(400).json({ error: 'Catatan Kepala Pengacara maksimal 20000 karakter.' });
+    }
     const updated = await store.reviewDraft(
       req.params.draftId,
-      reviewStatus || 'Disetujui',
-      headLawyerNote
+      reviewStatus,
+      note
     );
     if (!updated) return res.status(404).json({ error: 'Berkas hukum tidak ditemukan.' });
     res.json({ draft: updated });
@@ -288,7 +444,7 @@ app.get('/api/head/overview', requireAuth, async (req, res, next) => {
     if (req.sessionInfo.user.role !== 'KEPALA_PENGACARA') {
       return res.status(403).json({ error: 'Hanya Kepala Pengacara yang dapat mengakses ringkasan supervisi firma.' });
     }
-    const overview = await store.getHeadOverview();
+    const overview = await store.getHeadOverview(req.query);
     res.json({ overview });
   } catch (err) {
     next(err);
@@ -319,6 +475,14 @@ app.get('/api/meetings', requireAuth, async (req, res, next) => {
 
 app.post('/api/meetings', requireAuth, async (req, res, next) => {
   try {
+    const title = String(req.body?.title || '').trim();
+    const category = String(req.body?.category || '').trim();
+    if (title.length > 200) {
+      return res.status(400).json({ error: 'Judul rapat maksimal 200 karakter.' });
+    }
+    if (category.length > 100) {
+      return res.status(400).json({ error: 'Kategori rapat maksimal 100 karakter.' });
+    }
     const created = await store.createMeetingRoom(req.sessionInfo, req.body || {});
     if (!created.ok) {
       return res.status(created.status || 400).json({ error: created.error });
@@ -327,6 +491,31 @@ app.post('/api/meetings', requireAuth, async (req, res, next) => {
       meeting: {
         ...created.meeting,
         activeParticipants: getMeetingParticipantCount(created.meeting.id),
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.get('/api/meetings/:meetingId/invite-candidates', requireAuth, async (req, res, next) => {
+  try {
+    const result = await store.listMeetingInviteCandidates(req.sessionInfo, req.params.meetingId);
+    if (!result.ok) return res.status(result.status).json({ error: result.error });
+    res.json({ candidates: result.candidates });
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.get('/api/meetings/:meetingId', requireAuth, async (req, res, next) => {
+  try {
+    const result = await store.findMeetingForSession(req.sessionInfo, req.params.meetingId);
+    if (!result.ok) return res.status(result.status).json({ error: result.error });
+    res.json({
+      meeting: {
+        ...result.meeting,
+        activeParticipants: getMeetingParticipantCount(result.meeting.id),
       },
     });
   } catch (err) {
@@ -413,11 +602,38 @@ if (fs.existsSync(distDir)) {
 }
 
 await store.init();
+
+// Bersihkan sesi kedaluwarsa saat mulai dan setiap jam (audit P1 #12), agar
+// tabel user_sessions tidak menumpuk baris lama.
+async function cleanupExpiredSessions() {
+  try {
+    const removed = await store.cleanupExpiredSessions();
+    if (removed > 0) console.log(`[session] ${removed} sesi kedaluwarsa dibersihkan.`);
+  } catch (error) {
+    console.error('[session] Pembersihan sesi gagal:', error);
+  }
+}
+await cleanupExpiredSessions();
+setInterval(cleanupExpiredSessions, 60 * 60 * 1000).unref();
+
+// Bersihkan lampiran yatim saat start dan setiap hari (audit P2).
+async function cleanupDocumentUploads() {
+  try {
+    const result = await store.cleanupOrphanUploads();
+    if (result.removed > 0) console.log(`[uploads] ${result.removed} berkas yatim dibersihkan.`);
+  } catch (error) {
+    console.error('[uploads] Pembersihan berkas yatim gagal:', error);
+  }
+}
+await cleanupDocumentUploads();
+setInterval(cleanupDocumentUploads, 24 * 60 * 60 * 1000).unref();
+
 const server = http.createServer(app);
 attachMeetingWebSocket(server, {
   authenticate: (token) => store.getSession(token),
   getMeeting: (meetingId) => store.getMeetingRoom(meetingId),
   canJoinMeeting: (sessionInfo, meeting) => store.canAccessMeetingRoom(sessionInfo, meeting),
+  allowedOrigins: originPolicy.origins,
 });
 
 server.listen(PORT, () => {

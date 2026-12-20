@@ -1,5 +1,5 @@
 import React from 'react';
-import { Archive, Download, Eye, FileText, FolderOpen, Search, ShieldCheck } from 'lucide-react';
+import { Archive, Download, Eye, FileText, FolderOpen, Search, ShieldCheck, Trash2 } from 'lucide-react';
 import type { LegalDraft, RoomWorkspace } from '../../types/office';
 import { formatCaseDate } from './helpers';
 import { LegalDocumentComposer } from './LegalDocumentComposer';
@@ -44,6 +44,7 @@ interface DraftsTabProps {
   onReviewDraft: (draftId: string, reviewStatus: LegalDraft["reviewStatus"]) => void;
   onArchiveDraft: (draftId: string) => void;
   onInspectDocument: (draft: LegalDraft) => void;
+  onDeleteDocument: (draft: LegalDraft) => void;
 }
 
 export const DraftsTab: React.FC<DraftsTabProps> = ({
@@ -85,6 +86,7 @@ export const DraftsTab: React.FC<DraftsTabProps> = ({
   onReviewDraft,
   onArchiveDraft,
   onInspectDocument,
+  onDeleteDocument,
 }) => (
     <div className="grid min-w-0 lg:grid-cols-12 gap-6 items-start">
       <div className="lg:col-span-12 flex flex-col gap-3 rounded-2xl border border-white/[0.09] bg-[#0C1C30] p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
@@ -289,7 +291,16 @@ export const DraftsTab: React.FC<DraftsTabProps> = ({
                 </div>
               )}
 
-              <div className="flex justify-end">
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => onDeleteDocument(d)}
+                  aria-label={`Hapus ${d.title}`}
+                  className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-rose-200 px-3 text-[11px] font-semibold text-rose-700 transition hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Hapus
+                </button>
                 <button
                   type="button"
                   onClick={() => onInspectDocument(d)}
@@ -341,7 +352,7 @@ export const DraftsTab: React.FC<DraftsTabProps> = ({
                         setReviewNotes((prev) => ({ ...prev, [d.id]: e.target.value }))
                       }
                       placeholder="Tulis catatan / arahan untuk advokat..."
-                      className="flex-1 rounded-xl border border-[#D8D1BE] bg-[#FAF8F3] px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-[#B48A3E]"
+                      className="flex-1 rounded-xl border border-[#D8D1BE] bg-[#FAF8F3] px-3 py-2 text-xs text-[#0F1F38] placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#B48A3E]"
                     />
                     <button
                       type="button"
@@ -355,7 +366,7 @@ export const DraftsTab: React.FC<DraftsTabProps> = ({
                       onClick={() => onReviewDraft(d.id, 'Revisi')}
                       className="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold cursor-pointer"
                     >
-                      Minta Revisi
+                      Revisi
                     </button>
                     {d.reviewStatus === 'Disetujui' && (
                       <button

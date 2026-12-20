@@ -36,6 +36,69 @@ function parseStringArray(value) {
 }
 
 /**
+ * Bentuk ringkas dokumen untuk daftar workspace. Isi panjang sengaja tidak
+ * disertakan; detail lengkap diambil lewat getDraftForSession() saat dibuka
+ * (audit P2).
+ *
+ * @param {any} d
+ */
+function mapDraftSummary(d) {
+  return {
+    id: d.id,
+    roomId: d.room_id,
+    caseId: d.case_id,
+    title: d.title,
+    docType: d.doc_type,
+    legalBasis: '',
+    content: '',
+    evidenceList: '',
+    reviewStatus: d.review_status,
+    headLawyerNote: d.head_lawyer_note || '',
+    authorName: d.author_name,
+    updatedAt: d.updated_at,
+    documentNumber: d.document_number ?? undefined,
+    documentDate: d.document_date ?? undefined,
+    accessLevel: d.access_level ?? undefined,
+    description: d.document_description ?? undefined,
+    fileName: d.original_file_name ?? undefined,
+    fileSize: d.file_size == null ? undefined : Number(d.file_size),
+  };
+}
+
+/**
+ * Detail lengkap satu dokumen, termasuk isi draf dan dasar hukum.
+ *
+ * @param {any} d
+ */
+function mapDraftDetail(d) {
+  return {
+    ...mapDraftSummary(d),
+    legalBasis: d.legal_basis || '',
+    content: d.content || '',
+    evidenceList: d.evidence_list || '',
+    archivedAt: d.archived_at ?? undefined,
+  };
+}
+
+/** Halaman dan ukuran halaman dibatasi agar tidak bisa meminta seluruh tabel. */
+export function parsePagination(query, { defaultPageSize = 20, maxPageSize = 100 } = {}) {
+  const readPositiveInt = (value, fallback) => {
+    const raw = Array.isArray(value) ? value[0] : value;
+    const parsed = Number(raw);
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
+  };
+  const page = readPositiveInt(query?.page, 1);
+  const requested = readPositiveInt(query?.pageSize ?? query?.limit, defaultPageSize);
+  const pageSize = Math.min(requested, maxPageSize);
+  return { page, pageSize, offset: (page - 1) * pageSize };
+}
+
+/** Hanya nama berkas hasil unggahan aplikasi yang boleh dihapus otomatis. */
+function isGeneratedUploadName(name) {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(pdf|doc|docx|jpe?g|png)$/i.test(name);
+}
+
+/**
  * Hasil `query()` mysql2 bertipe union lebar (RowDataPacket[] | OkPacket |
  * ResultSetHeader | ...), sehingga `.map`, `.length`, dan `.affectedRows`
  * ditolak pemeriksa tipe walau aman saat runtime. Seluruh baris SQL di sini
@@ -66,6 +129,7 @@ export class JamtaraStore {
     }
     /** @type {DbPool | null} */
     this.pool = null;
+    this.documentUploadDir = DOCUMENT_UPLOAD_DIR;
   }
 
   async init() {
@@ -187,7 +251,7 @@ export class JamtaraStore {
       [
         'usr-kepala',
         'hendra.wijaya',
-        'Dr. Hendra Wijaya, S.H., LL.M.',
+        'Imran Pasaribu, S.H., M.H.',
         'KEPALA_PENGACARA',
         'Kepala Pengacara',
         'NIA-01.0042.PERADI',
@@ -465,7 +529,7 @@ export class JamtaraStore {
       return { ok: false, status: 404, error: 'Akun tidak ditemukan.' };
     }
     if (!currentPassword || !verifySecret(String(currentPassword).trim(), user.password_hash)) {
-      return { ok: false, status: 400, error: 'Sandi saat ini tidak sesuai.' };
+      return { ok: false, status: 400, reason: 'INVALID_PASSWORD', error: 'Sandi saat ini tidak sesuai.' };
     }
 
     const password = String(newPassword || '').trim();
@@ -486,6 +550,12 @@ export class JamtaraStore {
       hashSecret(password),
       sessionInfo.user.id,
     ]);
+    // Cabut sesi lain agar token lama tidak tetap berlaku selama 12 jam
+    // setelah sandi diganti (audit #10). Sesi yang sedang dipakai dipertahankan.
+    await this.pool.query('DELETE FROM user_sessions WHERE user_id = ? AND token <> ?', [
+      sessionInfo.user.id,
+      sessionInfo.session.token || '',
+    ]);
     return { ok: true };
   }
 
@@ -502,7 +572,7 @@ export class JamtaraStore {
     const row = rows[0];
     if (!row) return null;
 
-    let unlockedArr = [];
+    let unlockedArr;
     try {
       unlockedArr = JSON.parse(row.unlocked_rooms_json || '[]');
     } catch {
@@ -521,6 +591,19 @@ export class JamtaraStore {
 
   async logout(token) {
     await this.pool.query('DELETE FROM user_sessions WHERE token = ?', [token]);
+  }
+
+  /**
+   * Menghapus sesi yang sudah lewat masa berlakunya (audit P1 #12).
+   * Dipanggil saat server mulai dan setiap jam oleh index.mjs.
+   *
+   * @returns {Promise<number>} jumlah baris yang dihapus
+   */
+  async cleanupExpiredSessions() {
+    const [result] = await this.pool.query(
+      'DELETE FROM user_sessions WHERE expires_at < NOW()'
+    );
+    return Number(result?.affectedRows || 0);
   }
 
   async saveUnlockedRooms(session) {
@@ -597,6 +680,7 @@ export class JamtaraStore {
       return {
         ok: false,
         status: 403,
+        reason: 'NOT_OWNER',
         error: 'Akses ditolak. Akun pengacara hanya dapat membuka ruang kerja miliknya sendiri.',
       };
     }
@@ -615,6 +699,7 @@ export class JamtaraStore {
       return {
         ok: false,
         status: 403,
+        reason: 'INVALID_PASSWORD',
         error: 'Sandi ruang kerja salah. Pengacara wajib memasukkan sandi ruangan yang benar.',
       };
     }
@@ -642,7 +727,8 @@ export class JamtaraStore {
     return rows[0]?.owner_id === user.id;
   }
 
-  async getRoomWorkspace(sessionInfo, roomId) {
+  async getRoomWorkspace(sessionInfo, roomId, pagination = {}) {
+    const page = parsePagination(pagination, { defaultPageSize: 100, maxPageSize: 200 });
     const [roomRows] = await this.pool.query(
       `SELECT r.*, u.name AS owner_name, u.title AS owner_title, u.nia AS owner_nia
        FROM lawyer_rooms r
@@ -654,11 +740,13 @@ export class JamtaraStore {
     if (!room) return null;
 
     const [caseRows] = await this.pool.query(
-      'SELECT * FROM legal_cases WHERE room_id = ? ORDER BY created_at DESC',
-      [roomId]
+      'SELECT * FROM legal_cases WHERE room_id = ? ORDER BY created_at DESC LIMIT ? OFFSET ?',
+      [roomId, page.pageSize + 1, page.offset]
     );
     const [draftRows] = await this.pool.query(
-      `SELECT d.*, dd.document_number, dd.document_date, dd.access_level,
+      `SELECT d.id, d.room_id, d.case_id, d.title, d.doc_type, d.review_status,
+              d.head_lawyer_note, d.author_name, d.updated_at, d.archived_at,
+              dd.document_number, dd.document_date, dd.access_level,
               dd.description AS document_description, dd.original_file_name,
               dd.stored_file_name, dd.file_size
        FROM legal_drafts d
@@ -666,20 +754,22 @@ export class JamtaraStore {
        WHERE d.room_id = ?
          AND d.archived_at IS NULL
          AND (dd.access_level IS NULL OR dd.access_level != 'Khusus Kepala Pengacara' OR ? = 'KEPALA_PENGACARA')
-       ORDER BY d.updated_at DESC`,
-      [roomId, sessionInfo.user.role]
+       ORDER BY d.updated_at DESC
+       LIMIT ? OFFSET ?`,
+      [roomId, sessionInfo.user.role, page.pageSize + 1, page.offset]
     );
     const [logRows] = await this.pool.query(
-      'SELECT * FROM work_logs WHERE room_id = ? ORDER BY work_date DESC, created_at DESC',
-      [roomId]
+      'SELECT * FROM work_logs WHERE room_id = ? ORDER BY work_date DESC, created_at DESC LIMIT ? OFFSET ?',
+      [roomId, page.pageSize + 1, page.offset]
     );
     const [hearingRows] = await this.pool.query(
       `SELECT h.*, COALESCE(NULLIF(h.case_number, ''), c.case_number, '') AS resolved_case_number
        FROM court_hearings h
        LEFT JOIN legal_cases c ON c.id = h.case_id
        WHERE h.room_id = ?
-       ORDER BY h.hearing_date ASC, h.start_time ASC`,
-      [roomId]
+       ORDER BY h.hearing_date ASC, h.start_time ASC
+       LIMIT ? OFFSET ?`,
+      [roomId, page.pageSize + 1, page.offset]
     );
 
     const isHead = sessionInfo.user.role === 'KEPALA_PENGACARA';
@@ -696,7 +786,7 @@ export class JamtaraStore {
         ownerNia: room.owner_nia,
       },
       accessMode: isHead ? 'BYPASS_KEPALA_PENGACARA' : 'PASSWORD_VERIFIED',
-      cases: caseRows.map((c) => ({
+      cases: caseRows.slice(0, page.pageSize).map((c) => ({
         id: c.id,
         roomId: c.room_id,
         caseNumber: c.case_number,
@@ -712,27 +802,8 @@ export class JamtaraStore {
         createdAt: c.created_at,
         updatedBy: c.updated_by,
       })),
-      drafts: draftRows.map((d) => ({
-        id: d.id,
-        roomId: d.room_id,
-        caseId: d.case_id,
-        title: d.title,
-        docType: d.doc_type,
-        legalBasis: d.legal_basis,
-        content: d.content,
-        evidenceList: d.evidence_list,
-        reviewStatus: d.review_status,
-        headLawyerNote: d.head_lawyer_note,
-        authorName: d.author_name,
-        updatedAt: d.updated_at,
-        documentNumber: d.document_number ?? undefined,
-        documentDate: d.document_date ?? undefined,
-        accessLevel: d.access_level ?? undefined,
-        description: d.document_description ?? undefined,
-        fileName: d.original_file_name ?? undefined,
-        fileSize: d.file_size == null ? undefined : Number(d.file_size),
-      })),
-      workLogs: logRows.map((l) => ({
+      drafts: draftRows.slice(0, page.pageSize).map(mapDraftSummary),
+      workLogs: logRows.slice(0, page.pageSize).map((l) => ({
         id: l.id,
         roomId: l.room_id,
         caseNumber: l.case_number,
@@ -742,7 +813,7 @@ export class JamtaraStore {
         authorName: l.author_name,
         date: l.work_date,
       })),
-      hearings: hearingRows.map((h) => ({
+      hearings: hearingRows.slice(0, page.pageSize).map((h) => ({
         id: h.id,
         roomId: h.room_id,
         caseId: h.case_id,
@@ -759,6 +830,16 @@ export class JamtaraStore {
         createdBy: h.created_by,
         createdAt: h.created_at,
       })),
+      pagination: {
+        page: page.page,
+        pageSize: page.pageSize,
+        hasMore: {
+          cases: caseRows.length > page.pageSize,
+          drafts: draftRows.length > page.pageSize,
+          workLogs: logRows.length > page.pageSize,
+          hearings: hearingRows.length > page.pageSize,
+        },
+      },
     };
   }
 
@@ -780,7 +861,7 @@ export class JamtaraStore {
       };
     }
     if (!currentPassword || !verifySecret(String(currentPassword).trim(), room.room_password_hash)) {
-      return { ok: false, status: 400, error: 'Sandi saat ini tidak sesuai.' };
+      return { ok: false, status: 400, reason: 'INVALID_PASSWORD', error: 'Sandi saat ini tidak sesuai.' };
     }
 
     const password = String(newPassword || '').trim();
@@ -801,7 +882,40 @@ export class JamtaraStore {
       hashSecret(password),
       roomId,
     ]);
+    // Sesi lain yang sebelumnya membuka ruangan ini harus memasukkan sandi baru.
+    await this.clearUnlockedRoomFromOtherSessions(roomId, sessionInfo.session.token);
     return { ok: true };
+  }
+
+  /**
+   * Menghapus satu ruangan dari daftar ruangan yang terbuka pada sesi lain.
+   * Dipakai setelah sandi ruangan diganti agar sesi lama tidak tetap terbuka.
+   *
+   * @param {string} roomId
+   * @param {string} [currentToken] token sesi yang sedang dipakai (dipertahankan)
+   */
+  async clearUnlockedRoomFromOtherSessions(roomId, currentToken) {
+    if (!roomId) return;
+    const [rows] = await this.pool.query(
+      `SELECT token, unlocked_rooms_json
+       FROM user_sessions
+       WHERE token <> ? AND unlocked_rooms_json LIKE ?`,
+      [currentToken || '', `%${roomId}%`]
+    );
+    for (const row of rows) {
+      let rooms;
+      try {
+        rooms = JSON.parse(row.unlocked_rooms_json || '[]');
+      } catch {
+        rooms = [];
+      }
+      if (!Array.isArray(rooms) || !rooms.includes(roomId)) continue;
+      const filtered = rooms.filter((id) => id !== roomId);
+      await this.pool.query('UPDATE user_sessions SET unlocked_rooms_json = ? WHERE token = ?', [
+        JSON.stringify(filtered),
+        row.token,
+      ]);
+    }
   }
 
   async addCase(sessionInfo, roomId, payload) {
@@ -980,6 +1094,32 @@ export class JamtaraStore {
       [draftId]
     );
     return rows[0] || null;
+  }
+
+  /**
+   * Detail lengkap satu draf. Dipanggil hanya saat pengguna benar-benar
+   * membuka dokumen, supaya daftar tidak mengirim seluruh isi draf (audit P2).
+   */
+  async getDraftDetail(sessionInfo, draftId) {
+    const [rows] = await this.pool.query(
+      `SELECT d.*, dd.document_number, dd.document_date, dd.access_level,
+              dd.description AS document_description, dd.original_file_name,
+              dd.stored_file_name, dd.file_size
+       FROM legal_drafts d
+       LEFT JOIN legal_document_details dd ON dd.draft_id = d.id
+       WHERE d.id = ? LIMIT 1`,
+      [draftId]
+    );
+    const row = rows[0];
+    if (!row) return { ok: false, status: 404, error: 'Berkas hukum tidak ditemukan.' };
+    if (!(await this.hasRoomAccess(sessionInfo, row.room_id))) {
+      return { ok: false, status: 403, error: 'Anda tidak memiliki akses ke berkas ini.' };
+    }
+    if (row.access_level === 'Khusus Kepala Pengacara' &&
+        sessionInfo.user.role !== 'KEPALA_PENGACARA') {
+      return { ok: false, status: 403, error: 'Dokumen ini hanya dapat diakses Kepala Pengacara.' };
+    }
+    return { ok: true, draft: mapDraftDetail(row) };
   }
 
   async addDraft(sessionInfo, roomId, payload) {
@@ -1177,9 +1317,96 @@ export class JamtaraStore {
       return { ok: true };
     }
 
-    async getArchive() {
+    /**
+     * Hapus draf beserta metadata lampirannya dan berkas fisiknya
+     * (audit P2: tidak ada endpoint hapus draf / file yatim).
+     */
+    async deleteDraft(sessionInfo, draftId) {
+      const [rows] = await this.pool.query(
+        'SELECT id, room_id FROM legal_drafts WHERE id = ? LIMIT 1',
+        [draftId]
+      );
+      const draft = rows[0];
+      if (!draft) return { ok: false, status: 404, error: 'Dokumen tidak ditemukan.' };
+      if (sessionInfo.user.role !== 'KEPALA_PENGACARA' &&
+          !(await this.hasRoomAccess(sessionInfo, draft.room_id))) {
+        return { ok: false, status: 403, error: 'Akses ruang kerja belum dibuka.' };
+      }
+
+      const [details] = await this.pool.query(
+        'SELECT stored_file_name FROM legal_document_details WHERE draft_id = ? LIMIT 1',
+        [draftId]
+      );
+      await this.pool.query('DELETE FROM legal_document_details WHERE draft_id = ?', [draftId]);
+      const [result] = await this.pool.query('DELETE FROM legal_drafts WHERE id = ?', [draftId]);
+      if (result.affectedRows === 0) {
+        return { ok: false, status: 404, error: 'Dokumen tidak ditemukan.' };
+      }
+
+      const storedName = path.basename(String(details[0]?.stored_file_name || ''));
+      let removedFile = false;
+      if (storedName && isGeneratedUploadName(storedName)) {
+        try {
+          await fs.promises.unlink(path.join(this.documentUploadDir, storedName));
+          removedFile = true;
+        } catch (error) {
+          if (error.code !== 'ENOENT') {
+            console.error('[Draft deletion] Gagal menghapus lampiran:', error);
+          }
+        }
+      }
+      return { ok: true, removedFile };
+    }
+
+    /**
+     * Bersihkan berkas unggahan yang tidak lagi direferensikan tabel
+     * legal_document_details. Hanya nama berkas hasil generate aplikasi yang
+     * dihapus, agar berkas lain di direktori tidak tersentuh.
+     */
+    async cleanupOrphanUploads() {
+      let entries;
+      try {
+        entries = await fs.promises.readdir(this.documentUploadDir, { withFileTypes: true });
+      } catch (error) {
+        if (error.code === 'ENOENT') return { removed: 0, skipped: 0, errors: 0 };
+        throw error;
+      }
+
+      const [rows] = await this.pool.query(
+        'SELECT stored_file_name FROM legal_document_details WHERE stored_file_name IS NOT NULL AND stored_file_name <> ?',
+        ['']
+      );
+      const referenced = new Set(
+        rows.map((row) => path.basename(String(row.stored_file_name || ''))).filter(Boolean)
+      );
+      let removed = 0;
+      let skipped = 0;
+      let errors = 0;
+      for (const entry of entries) {
+        if (!entry.isFile() || !isGeneratedUploadName(entry.name) || referenced.has(entry.name)) {
+          skipped += 1;
+          continue;
+        }
+        try {
+          await fs.promises.unlink(path.join(this.documentUploadDir, entry.name));
+          removed += 1;
+        } catch (error) {
+          if (error.code === 'ENOENT') {
+            skipped += 1;
+          } else {
+            errors += 1;
+            console.error('[Upload cleanup] Gagal menghapus berkas:', error);
+          }
+        }
+      }
+      return { removed, skipped, errors };
+    }
+
+    async getArchive(pagination = {}) {
+      const page = parsePagination(pagination, { defaultPageSize: 20, maxPageSize: 100 });
       const [documents] = await this.queryWithTimeout(
-        `SELECT d.*, r.name AS room_name, r.room_number,
+        `SELECT d.id, d.room_id, d.case_id, d.title, d.doc_type, d.review_status,
+                d.author_name, d.archived_at, r.name AS room_name, r.room_number,
                 c.case_number, c.client_name,
                 dd.document_number, dd.document_date, dd.description AS document_description,
                 dd.original_file_name, dd.file_size
@@ -1188,7 +1415,9 @@ export class JamtaraStore {
          LEFT JOIN legal_cases c ON c.id = d.case_id
          LEFT JOIN legal_document_details dd ON dd.draft_id = d.id
          WHERE d.archived_at IS NOT NULL
-         ORDER BY d.archived_at DESC`
+         ORDER BY d.archived_at DESC
+         LIMIT ? OFFSET ?`,
+        [page.pageSize, page.offset]
       );
       const [summary] = await this.queryWithTimeout(
         `SELECT
@@ -1220,17 +1449,22 @@ export class JamtaraStore {
           description: document.document_description ?? undefined,
           fileName: document.original_file_name ?? undefined,
           fileSize: document.file_size == null ? undefined : Number(document.file_size),
-          content: document.content,
-          legalBasis: document.legal_basis,
         })),
         totalArchived: Number(summary[0].total_archived),
         availableForReview: Number(summary[0].available_for_review),
         activeDocuments: Number(summary[0].active_documents),
         storageBytes: Number(summary[0].storage_bytes),
+        pagination: {
+          page: page.page,
+          pageSize: page.pageSize,
+          total: Number(summary[0].total_archived),
+          totalPages: Math.max(1, Math.ceil(Number(summary[0].total_archived) / page.pageSize)),
+        },
       };
     }
 
-  async listNotifications(userId) {
+  async listNotifications(userId, pagination = {}) {
+    const page = parsePagination(pagination, { defaultPageSize: 50, maxPageSize: 100 });
     const [rows] = await this.pool.query(
       `SELECT n.id, n.type, n.title, n.message, n.entity_id, n.room_id, n.is_read, n.created_at,
         r.room_number, r.name AS room_name
@@ -1238,8 +1472,8 @@ export class JamtaraStore {
        JOIN lawyer_rooms r ON r.id = n.room_id
        WHERE n.recipient_user_id = ?
        ORDER BY n.created_at DESC
-       LIMIT 50`,
-      [userId]
+       LIMIT ? OFFSET ?`,
+      [userId, page.pageSize, page.offset]
     );
     return rows.map((row) => ({
       id: row.id,
@@ -1253,6 +1487,14 @@ export class JamtaraStore {
       isRead: Boolean(row.is_read),
       createdAt: row.created_at,
     }));
+  }
+
+  async countNotifications(userId) {
+    const [rows] = await this.pool.query(
+      'SELECT COUNT(*) AS total FROM office_notifications WHERE recipient_user_id = ?',
+      [userId]
+    );
+    return Number(rows[0]?.total || 0);
   }
 
   async markNotificationRead(userId, notificationId) {
@@ -1419,7 +1661,8 @@ export class JamtaraStore {
     return result.affectedRows > 0;
   }
 
-  async getHeadOverview() {
+  async getHeadOverview(pagination = {}) {
+    const page = parsePagination(pagination, { defaultPageSize: 50, maxPageSize: 100 });
     const [rooms] = await this.queryWithTimeout(
       `SELECT r.id, r.room_number, r.name, r.division, u.name AS owner_name, u.title AS owner_title,
         (SELECT COUNT(*) FROM legal_cases c WHERE c.room_id = r.id) AS case_count,
@@ -1439,7 +1682,9 @@ export class JamtaraStore {
     );
 
     const [pendingDrafts] = await this.queryWithTimeout(
-      `SELECT d.*, r.name AS room_name, r.room_number,
+      `SELECT d.id, d.room_id, d.case_id, d.title, d.doc_type, d.review_status,
+              d.head_lawyer_note, d.author_name, d.updated_at,
+              r.name AS room_name, r.room_number,
               c.case_number, c.client_name,
               dd.document_number, dd.description AS document_description,
               dd.original_file_name, dd.file_size
@@ -1449,7 +1694,9 @@ export class JamtaraStore {
        LEFT JOIN legal_document_details dd ON dd.draft_id = d.id
        WHERE d.archived_at IS NULL
          AND d.review_status IN ('Menunggu Review', 'Revisi', 'Disetujui')
-       ORDER BY d.updated_at DESC`
+       ORDER BY d.updated_at DESC
+       LIMIT ? OFFSET ?`,
+      [page.pageSize + 1, page.offset]
     );
 
     return {
@@ -1468,19 +1715,8 @@ export class JamtaraStore {
         pendingReviewCount: Number(r.pending_review_count),
         totalBillableHours: Number(r.total_billable_hours),
       })),
-      pendingDrafts: pendingDrafts.map((d) => ({
-        id: d.id,
-        roomId: d.room_id,
-        caseId: d.case_id,
-        title: d.title,
-        docType: d.doc_type,
-        legalBasis: d.legal_basis,
-        content: d.content,
-        evidenceList: d.evidence_list,
-        reviewStatus: d.review_status,
-        headLawyerNote: d.head_lawyer_note,
-        authorName: d.author_name,
-        updatedAt: d.updated_at,
+      pendingDrafts: pendingDrafts.slice(0, page.pageSize).map((d) => ({
+        ...mapDraftSummary(d),
         roomName: d.room_name,
         roomNumber: d.room_number,
         caseNumber: d.case_number || '',
@@ -1488,8 +1724,12 @@ export class JamtaraStore {
         documentNumber: d.document_number || '',
         description: d.document_description || '',
         fileName: d.original_file_name || '',
-        fileSize: d.file_size == null ? undefined : Number(d.file_size),
       })),
+      pagination: {
+        page: page.page,
+        pageSize: page.pageSize,
+        hasMore: pendingDrafts.length > page.pageSize,
+      },
     };
   }
 
@@ -1599,12 +1839,16 @@ export class JamtaraStore {
 
   async listMeetingRooms(sessionInfo) {
     const isHead = sessionInfo?.user?.role === 'KEPALA_PENGACARA';
-    // Pengacara hanya melihat meeting yang ia selenggarakan; Kepala Pengacara melihat semua.
+    // Kepala Pengacara melihat semua rapat. Pengacara melihat rapat yang ia
+    // selenggarakan atau yang ia diundang ke dalamnya (audit P1).
     const [rows] = isHead
       ? await this.pool.query('SELECT * FROM meeting_rooms ORDER BY created_at DESC')
       : await this.pool.query(
-          'SELECT * FROM meeting_rooms WHERE host_user_id = ? ORDER BY created_at DESC',
-          [sessionInfo.user.id]
+          `SELECT * FROM meeting_rooms
+           WHERE host_user_id = ?
+              OR id IN (SELECT meeting_id FROM meeting_participants WHERE user_id = ?)
+           ORDER BY created_at DESC`,
+          [sessionInfo.user.id, sessionInfo.user.id]
         );
     return rows.map((m) => ({
       id: m.id,
@@ -1615,6 +1859,76 @@ export class JamtaraStore {
       isConfidential: Boolean(m.is_confidential),
       createdAt: m.created_at,
     }));
+  }
+
+  /**
+   * Mengambil detail satu rapat bila sesi ini berhak bergabung.
+   * Dipakai oleh alur "Gabung dengan kode" di lobi rapat.
+   *
+   * @param {any} sessionInfo
+   * @param {string} id
+   */
+  async findMeetingForSession(sessionInfo, id) {
+    const meeting = await this.getMeetingRoom(id);
+    if (!meeting) {
+      return { ok: false, status: 404, error: 'Meeting tidak ditemukan.' };
+    }
+    if (!(await this.canAccessMeetingRoom(sessionInfo, meeting))) {
+      return {
+        ok: false,
+        status: 403,
+        error: 'Anda tidak memiliki akses ke meeting ini. Minta host mengundang Anda terlebih dahulu.',
+      };
+    }
+    const [rows] = await this.pool.query(
+      'SELECT * FROM meeting_rooms WHERE id = ? LIMIT 1',
+      [id]
+    );
+    const row = rows[0];
+    if (!row) {
+      return { ok: false, status: 404, error: 'Meeting tidak ditemukan.' };
+    }
+    return {
+      ok: true,
+      meeting: {
+        id: row.id,
+        title: row.title,
+        hostName: row.host_name,
+        hostUserId: row.host_user_id || null,
+        category: row.category,
+        isConfidential: Boolean(row.is_confidential),
+        createdAt: row.created_at,
+      },
+    };
+  }
+
+  async listMeetingInviteCandidates(sessionInfo, meetingId) {
+    const meeting = await this.getMeetingRoom(meetingId);
+    if (!meeting) return { ok: false, status: 404, error: 'Meeting tidak ditemukan.' };
+    const isHostOrHead =
+      sessionInfo.user.role === 'KEPALA_PENGACARA' ||
+      meeting.hostUserId === sessionInfo.user.id;
+    if (!isHostOrHead) {
+      return {
+        ok: false,
+        status: 403,
+        error: 'Hanya host meeting atau Kepala Pengacara yang dapat mengundang peserta.',
+      };
+    }
+    const [rows] = await this.pool.query(
+      `SELECT id, name, title, role
+       FROM users
+       ORDER BY name ASC`
+    );
+    return {
+      ok: true,
+      candidates: rows.map((row) => ({
+        id: row.id,
+        name: row.name,
+        title: row.title,
+        role: row.role,
+      })),
+    };
   }
 
   async getMeetingRoom(id) {
@@ -1635,6 +1949,9 @@ export class JamtaraStore {
       .trim()
       .toUpperCase()
       .replace(/[^A-Z0-9-]/g, '');
+    if (rawCode.length > 64) {
+      return { ok: false, status: 400, error: 'Kode rapat maksimal 64 karakter.' };
+    }
     // Kode rapat berfungsi sebagai kredensial bergabung, jadi harus cukup acak:
     // 6 byte acak (~2,8e14 kombinasi) tidak dapat ditebak secara praktis.
     const id = rawCode || `JMT-${crypto.randomBytes(6).toString('hex').toUpperCase()}`;

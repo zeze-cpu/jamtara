@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
 import { JamtaraStore } from './store.mjs';
 
@@ -13,6 +16,8 @@ function createFakePool({
   documentDetails = [],
   invites = [],
   sessionUpdates = [],
+  expiredSessions = [],
+  referencedUploads = [],
 } = {}) {
   const pool = {
     async query(sqlOrConfig, maybeValues) {
@@ -33,7 +38,21 @@ function createFakePool({
         return [[...meetings].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))];
       }
       if (normalized.startsWith('SELECT * FROM meeting_rooms WHERE host_user_id = ?')) {
-        return [meetings.filter((m) => m.host_user_id === values[0])];
+        const [hostUserId, invitedUserId] = values;
+        const invitedIds = new Set(
+          invites.filter((i) => i.user_id === invitedUserId).map((i) => i.meeting_id)
+        );
+        return [meetings.filter(
+          (m) => m.host_user_id === hostUserId || invitedIds.has(m.id)
+        )];
+      }
+      if (normalized.startsWith('SELECT id, name, title, role FROM users')) {
+        return [users.map((u) => ({
+          id: u.id,
+          name: u.name,
+          title: u.title,
+          role: u.role,
+        }))];
       }
       if (normalized.startsWith('INSERT INTO meeting_rooms')) {
         meetings.push({
@@ -81,13 +100,20 @@ function createFakePool({
         }
         return [{ affectedRows: draft ? 1 : 0 }];
       }
-      if (normalized.startsWith('SELECT d.*, r.name AS room_name')) {
+      if (normalized.startsWith('SELECT d.id, d.room_id') && normalized.includes('WHERE d.archived_at IS NOT NULL')) {
         const rows = drafts.filter((draft) => draft.archived_at).map((draft) => {
           const room = rooms.find((candidate) => candidate.id === draft.room_id) || {};
           const caseItem = cases.find((candidate) => candidate.id === draft.case_id) || {};
           const details = documentDetails.find((candidate) => candidate.draft_id === draft.id) || {};
           return {
-            ...draft,
+            id: draft.id,
+            room_id: draft.room_id,
+            case_id: draft.case_id,
+            title: draft.title,
+            doc_type: draft.doc_type,
+            review_status: draft.review_status,
+            author_name: draft.author_name,
+            archived_at: draft.archived_at,
             room_name: room.name,
             room_number: room.room_number,
             case_number: caseItem.case_number,
@@ -99,7 +125,9 @@ function createFakePool({
             file_size: details.file_size,
           };
         });
-        return [rows];
+        const limit = Number(values[values.length - 2]) || rows.length;
+        const offset = Number(values[values.length - 1]) || 0;
+        return [rows.slice(offset, offset + limit)];
       }
       if (normalized.startsWith('SELECT (SELECT COUNT(*) FROM legal_drafts WHERE archived_at IS NOT NULL')) {
         const archived = drafts.filter((draft) => draft.archived_at);
@@ -120,6 +148,18 @@ function createFakePool({
       if (normalized.startsWith('UPDATE user_sessions SET unlocked_rooms_json = ?')) {
         sessionUpdates.push({ unlockedRooms: values[0], token: values[1] });
         return [{ affectedRows: 1 }];
+      }
+      if (normalized.startsWith('SELECT token, unlocked_rooms_json FROM user_sessions')) {
+        return [[]];
+      }
+      if (normalized.startsWith('SELECT stored_file_name FROM legal_document_details')) {
+        return [referencedUploads.map((stored_file_name) => ({ stored_file_name }))];
+      }
+      if (normalized.startsWith('DELETE FROM user_sessions WHERE expires_at < NOW()')) {
+        return [{ affectedRows: expiredSessions.length }];
+      }
+      if (normalized.startsWith('DELETE FROM user_sessions WHERE user_id = ?')) {
+        return [{ affectedRows: 0 }];
       }
       if (normalized.startsWith('SELECT 1 FROM meeting_participants')) {
         const [meetingId, userId] = values;
@@ -342,6 +382,7 @@ test('changeAccountPassword validates the current password and updates only the 
   );
   assert.equal(wrongCurrent.ok, false);
   assert.equal(wrongCurrent.status, 400);
+  assert.equal(wrongCurrent.reason, 'INVALID_PASSWORD');
 
   const weakNew = await store.changeAccountPassword(
     headSession,
@@ -375,6 +416,14 @@ test('changeAccountPassword validates the current password and updates only the 
   );
   assert.equal(denied.ok, false);
   assert.equal(denied.status, 403);
+});
+
+test('cleanupExpiredSessions deletes only expired rows and reports the count', async () => {
+  const store = createStore({
+    expiredSessions: [{ token: 'old-1' }, { token: 'old-2' }],
+  });
+  const removed = await store.cleanupExpiredSessions();
+  assert.equal(removed, 2);
 });
 
 test('archiveDraft persists archive state and restore makes the document active again', async () => {
@@ -468,19 +517,93 @@ test('team performance report validates dates and maps row and total metrics', a
   );
 });
 
-test('listMeetingRooms only returns a lawyer own meetings', async () => {
+test('listMeetingRooms returns a lawyer own meetings and invited meetings', async () => {
   const meetings = [
     { id: 'm1', host_user_id: 'user-a', is_confidential: 1, created_at: '2026-01-02' },
     { id: 'm2', host_user_id: 'user-b', is_confidential: 1, created_at: '2026-01-01' },
+    { id: 'm3', host_user_id: 'user-c', is_confidential: 0, created_at: '2026-01-03' },
   ];
+  const invites = [{ meeting_id: 'm2', user_id: 'user-a' }];
 
-  const lawyerStore = createStore({ meetings });
+  const lawyerStore = createStore({ meetings, invites });
   const own = await lawyerStore.listMeetingRooms(sessionFor(lawyer('user-a')));
-  assert.deepEqual(own.map((m) => m.id), ['m1']);
+  assert.deepEqual(own.map((m) => m.id).sort(), ['m1', 'm2']);
+
+  const strangerStore = createStore({ meetings, invites: [] });
+  const stranger = await strangerStore.listMeetingRooms(sessionFor(lawyer('user-c')));
+  assert.deepEqual(stranger.map((m) => m.id), ['m3']);
 
   const headStore = createStore({ meetings });
   const all = await headStore.listMeetingRooms(sessionFor(head('user-head')));
-  assert.deepEqual(all.map((m) => m.id).sort(), ['m1', 'm2']);
+  assert.deepEqual(all.map((m) => m.id).sort(), ['m1', 'm2', 'm3']);
+});
+
+test('findMeetingForSession allows the host, invitee, and open-room participant only', async () => {
+  const meetings = [
+    {
+      id: 'm-conf',
+      title: 'Rapat Rahasia',
+      host_name: 'Host',
+      host_user_id: 'user-host',
+      category: 'Litigasi',
+      is_confidential: 1,
+      created_at: '2026-01-01',
+    },
+    {
+      id: 'm-open',
+      title: 'Rapat Terbuka',
+      host_name: 'Host',
+      host_user_id: 'user-host',
+      category: 'Koordinasi',
+      is_confidential: 0,
+      created_at: '2026-01-02',
+    },
+  ];
+  const invites = [{ meeting_id: 'm-conf', user_id: 'user-invited' }];
+  const store = createStore({ meetings, invites });
+
+  const invited = await store.findMeetingForSession(sessionFor(lawyer('user-invited')), 'm-conf');
+  assert.equal(invited.ok, true);
+  assert.equal(invited.meeting.id, 'm-conf');
+
+  const stranger = await store.findMeetingForSession(sessionFor(lawyer('user-stranger')), 'm-conf');
+  assert.equal(stranger.ok, false);
+  assert.equal(stranger.status, 403);
+
+  const open = await store.findMeetingForSession(sessionFor(lawyer('user-stranger')), 'm-open');
+  assert.equal(open.ok, true);
+
+  const missing = await store.findMeetingForSession(sessionFor(lawyer('user-stranger')), 'm-missing');
+  assert.equal(missing.ok, false);
+  assert.equal(missing.status, 404);
+});
+
+test('listMeetingInviteCandidates is restricted to host or head lawyer', async () => {
+  const meetings = [{
+    id: 'm1',
+    title: 'Rapat',
+    host_name: 'Host',
+    host_user_id: 'user-host',
+    category: 'Koordinasi',
+    is_confidential: 1,
+    created_at: '2026-01-01',
+  }];
+  const users = [
+    { id: 'user-host', name: 'Host', title: 'Advokat', role: 'PENGACARA' },
+    { id: 'user-other', name: 'Rekan', title: 'Advokat', role: 'PENGACARA' },
+  ];
+  const store = createStore({ meetings, users });
+
+  const hostResult = await store.listMeetingInviteCandidates(sessionFor(lawyer('user-host')), 'm1');
+  assert.equal(hostResult.ok, true);
+  assert.deepEqual(hostResult.candidates.map((c) => c.id).sort(), ['user-host', 'user-other']);
+
+  const headResult = await store.listMeetingInviteCandidates(sessionFor(head('user-head')), 'm1');
+  assert.equal(headResult.ok, true);
+
+  const strangerResult = await store.listMeetingInviteCandidates(sessionFor(lawyer('user-other')), 'm1');
+  assert.equal(strangerResult.ok, false);
+  assert.equal(strangerResult.status, 403);
 });
 
 test('canAccessMeetingRoom: head and host always, invitee on confidential, others only when open', async () => {
@@ -497,4 +620,54 @@ test('canAccessMeetingRoom: head and host always, invitee on confidential, other
   assert.equal(await store.canAccessMeetingRoom(sessionFor(lawyer('user-stranger')), confidential), false);
   assert.equal(await store.canAccessMeetingRoom(sessionFor(lawyer('user-stranger')), open), true);
   assert.equal(await store.canAccessMeetingRoom(sessionFor(lawyer('user-stranger')), null), false);
+});
+
+test('getArchive reports pagination metadata and slices documents by page', async () => {
+  const drafts = [1, 2, 3].map((index) => ({
+    id: `draft-${index}`,
+    room_id: 'room-101',
+    case_id: 'case-1',
+    title: `Dokumen ${index}`,
+    doc_type: 'Gugatan',
+    review_status: 'Disetujui',
+    author_name: 'Advokat',
+    archived_at: `2026-12-1${index} 12:00:00`,
+  }));
+  const store = createStore({
+    drafts,
+    rooms: [{ id: 'room-101', name: 'Ruang Litigasi', room_number: 'R-101' }],
+    cases: [{ id: 'case-1', case_number: '001/PDT', client_name: 'Klien' }],
+  });
+
+  const first = await store.getArchive({ page: 1, pageSize: 2 });
+  assert.equal(first.documents.length, 2);
+  assert.deepEqual(first.pagination, { page: 1, pageSize: 2, total: 3, totalPages: 2 });
+
+  const second = await store.getArchive({ page: 2, pageSize: 2 });
+  assert.equal(second.documents.length, 1);
+  assert.equal(second.pagination.page, 2);
+});
+
+test('cleanupOrphanUploads removes only unreferenced generated upload files', async () => {
+  const uploadDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jamtara-uploads-'));
+  const referenced = '11111111-1111-4111-8111-111111111111.pdf';
+  const orphan = '22222222-2222-4222-8222-222222222222.docx';
+  const unrelated = 'catatan.txt';
+  try {
+    for (const name of [referenced, orphan, unrelated]) {
+      fs.writeFileSync(path.join(uploadDir, name), 'isi');
+    }
+    const store = createStore({ referencedUploads: [referenced] });
+    store.documentUploadDir = uploadDir;
+
+    const result = await store.cleanupOrphanUploads();
+    assert.equal(result.removed, 1);
+    assert.equal(result.skipped, 2);
+    assert.equal(result.errors, 0);
+    assert.equal(fs.existsSync(path.join(uploadDir, orphan)), false);
+    assert.equal(fs.existsSync(path.join(uploadDir, referenced)), true);
+    assert.equal(fs.existsSync(path.join(uploadDir, unrelated)), true);
+  } finally {
+    fs.rmSync(uploadDir, { recursive: true, force: true });
+  }
 });

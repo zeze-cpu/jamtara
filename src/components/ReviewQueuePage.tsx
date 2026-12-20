@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowDownToLine,
   Check,
@@ -24,6 +24,9 @@ interface ReviewQueuePageProps {
   overview: HeadOverview | null;
   isLoading: boolean;
   error: string;
+  headOverviewPage?: number;
+  hasMoreHeadOverview?: boolean;
+  onHeadOverviewPageChange?: (page: number) => void;
   onRetry: () => Promise<void>;
   onEnterRoomDirectly: (roomId: string) => void;
   onSelectTab: (tab: ActiveTab) => void;
@@ -55,6 +58,9 @@ export const ReviewQueuePage: React.FC<ReviewQueuePageProps> = ({
   overview,
   isLoading,
   error,
+  headOverviewPage = 1,
+  hasMoreHeadOverview = false,
+  onHeadOverviewPageChange,
   onRetry,
   onEnterRoomDirectly,
   onSelectTab,
@@ -66,11 +72,16 @@ export const ReviewQueuePage: React.FC<ReviewQueuePageProps> = ({
   const [statusFilter, setStatusFilter] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [selectedDraft, setSelectedDraft] = useState<ReviewDraft | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
   const [reviewNote, setReviewNote] = useState('');
   const [actionError, setActionError] = useState('');
   const [reviewingId, setReviewingId] = useState<string | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const now = Date.now();
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [headOverviewPage]);
 
   const docTypes = useMemo(
     () => Array.from(new Set(drafts.map((draft) => draft.docType).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'id-ID')),
@@ -109,10 +120,19 @@ export const ReviewQueuePage: React.FC<ReviewQueuePageProps> = ({
     { label: 'Terlambat', value: overdueCount, icon: Hourglass, tone: 'red' },
   ];
 
-  const openDraft = (draft: ReviewDraft) => {
+  const openDraft = async (draft: ReviewDraft) => {
     setSelectedDraft(draft);
     setReviewNote(draft.headLawyerNote || '');
     setActionError('');
+    setDetailLoading(true);
+    try {
+      const { draft: detail } = await api.getDraft(draft.id);
+      setSelectedDraft({ ...draft, ...detail });
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Detail berkas gagal dimuat.');
+    } finally {
+      setDetailLoading(false);
+    }
   };
 
   const handleReview = async (reviewStatus: LegalDraft['reviewStatus']) => {
@@ -273,8 +293,11 @@ export const ReviewQueuePage: React.FC<ReviewQueuePageProps> = ({
                       <tr key={draft.id} className="transition hover:bg-white/[0.025]">
                         <td className="px-4 py-3.5 text-white/45">{(safePage - 1) * pageSize + index + 1}</td>
                         <td className="max-w-[250px] px-4 py-3.5">
-                          <p className="truncate font-semibold text-white" title={draft.title}>{draft.title}</p>
-                          <p className="mt-1 truncate text-[10px] text-white/40" title={draft.fileName}>{draft.fileName || 'Draf digital'}</p>
+                          <button type="button" aria-label={`Buka review ${draft.title}`} onClick={() => void openDraft(draft)} className="group w-full cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E5BD69]">
+                            <span className="block truncate font-semibold text-white group-hover:text-[#E5BD69] group-hover:underline" title={draft.title}>{draft.title}</span>
+                            <span className="mt-1 block truncate text-[10px] text-white/40" title={draft.fileName}>{draft.fileName || 'Draf digital'}</span>
+                            <span className="mt-1 inline-flex items-center gap-1 text-[10px] font-semibold text-[#E5BD69] group-hover:text-[#F0C978]"><Eye className="h-3 w-3" />Lihat detail</span>
+                          </button>
                         </td>
                         <td className="px-4 py-3.5 text-white/70">{draft.docType}</td>
                         <td className="px-4 py-3.5">
@@ -293,7 +316,7 @@ export const ReviewQueuePage: React.FC<ReviewQueuePageProps> = ({
                         </td>
                         <td className="px-4 py-3.5">
                           <div className="flex items-center justify-center gap-1.5">
-                            <button type="button" aria-label={`Lihat ${draft.title}`} title="Lihat dan tinjau" onClick={() => openDraft(draft)} className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[#D4A039]/30 text-[#E5BD69] transition hover:bg-[#D4A039]/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E5BD69]"><Eye className="h-4 w-4" /></button>
+                            <button type="button" aria-label={`Lihat ${draft.title}`} title="Lihat dan tinjau" onClick={() => void openDraft(draft)} className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[#D4A039]/30 text-[#E5BD69] transition hover:bg-[#D4A039]/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E5BD69]"><Eye className="h-4 w-4" /></button>
                             {draft.reviewStatus !== 'Disetujui' && <button type="button" aria-label={`Setujui ${draft.title}`} title="Setujui berkas" disabled={Boolean(reviewingId)} onClick={() => void handleQuickApprove(draft)} className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-emerald-400/30 text-emerald-300 transition hover:bg-emerald-400/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 disabled:opacity-50"><Check className="h-4 w-4" /></button>}
                           </div>
                         </td>
@@ -312,6 +335,31 @@ export const ReviewQueuePage: React.FC<ReviewQueuePageProps> = ({
               </footer>
             </>
           )}
+          {(hasMoreHeadOverview || headOverviewPage > 1) && onHeadOverviewPageChange && (
+            <div className="flex flex-col gap-2 border-t border-white/[0.08] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-[11px] text-white/45">
+                Halaman data antrean {headOverviewPage}{hasMoreHeadOverview ? ' · masih ada berkas berikutnya' : ''}
+              </p>
+              <div className="flex gap-2 self-end sm:self-auto">
+                <button
+                  type="button"
+                  onClick={() => onHeadOverviewPageChange(headOverviewPage - 1)}
+                  disabled={headOverviewPage <= 1 || isLoading}
+                  className="inline-flex h-8 items-center justify-center rounded-md border border-white/[0.12] px-3 text-[11px] font-semibold text-white/70 transition hover:bg-white/[0.05] disabled:cursor-not-allowed disabled:opacity-35"
+                >
+                  Sebelumnya
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onHeadOverviewPageChange(headOverviewPage + 1)}
+                  disabled={!hasMoreHeadOverview || isLoading}
+                  className="inline-flex h-8 items-center justify-center rounded-md border border-white/[0.12] px-3 text-[11px] font-semibold text-white/70 transition hover:bg-white/[0.05] disabled:cursor-not-allowed disabled:opacity-35"
+                >
+                  Berikutnya
+                </button>
+              </div>
+            </div>
+          )}
         </section>
       </div>
 
@@ -325,6 +373,7 @@ export const ReviewQueuePage: React.FC<ReviewQueuePageProps> = ({
               <p className="mt-1 text-xs text-white/45">{selectedDraft.roomNumber} · {selectedDraft.roomName} · {selectedDraft.authorName}</p>
             </header>
             <div className="space-y-4 p-5 sm:p-7">
+              {detailLoading && <p aria-live="polite" className="text-xs text-[#E5BD69]">Memuat isi dokumen...</p>}
               <dl className="grid gap-3 rounded-xl border border-white/[0.08] bg-white/[0.025] p-4 text-xs sm:grid-cols-2">
                 <div><dt className="text-[10px] uppercase text-white/40">Perkara</dt><dd className="mt-1 text-white/85">{selectedDraft.caseNumber || 'Tidak ditautkan'}{selectedDraft.clientName ? ` · ${selectedDraft.clientName}` : ''}</dd></div>
                 <div><dt className="text-[10px] uppercase text-white/40">Tanggal dikirim</dt><dd className="mt-1 text-white/85">{formatSubmittedAt(selectedDraft.updatedAt)}</dd></div>

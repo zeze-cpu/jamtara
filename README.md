@@ -13,6 +13,7 @@ jamtara-2/
 │   └── jamtara-law-library-illustration.jpg
 ├── server/
 │   ├── index.mjs          # Express API dan konfigurasi server
+│   ├── origin-policy.mjs  # Kebijakan Origin CORS (same-origin + CORS_ORIGIN)
 │   ├── store.mjs          # Akses data MySQL, autentikasi, dan migrasi ringan
 │   └── ws-meeting.mjs     # Signaling WebSocket meeting
 ├── src/
@@ -26,15 +27,20 @@ jamtara-2/
 │   │   ├── LoginPortal.tsx
 │   │   ├── MeetingRoom.tsx
 │   │   ├── OfficeDirectory.tsx
-│   │   ├── Reveal.tsx
 │   │   ├── RoomPasswordModal.tsx
 │   │   └── TopNavbar.tsx
 │   ├── data/legalTemplates.ts
 │   ├── services/api.ts
+│   ├── appRoutes.ts             # Pemetaan tab ↔ URL
 │   ├── types/office.ts
+│   ├── utils/legalDocumentExport.ts  # Ekspor DOCX/PDF asli (dimuat saat dipakai)
+│   ├── utils/legalDocumentHtml.ts    # Sanitizer HTML dokumen hukum
 │   ├── App.tsx
 │   ├── index.css
 │   └── main.tsx
+├── docs/
+│   ├── audit/                  # Laporan audit (HTML/DOCX/PDF)
+│   └── deployment.md           # Panduan produksi, migrasi, dan backup
 ├── index.html
 ├── package.json
 ├── tsconfig.json
@@ -57,6 +63,35 @@ npm start
 
 API membaca konfigurasi dari `.env`. Untuk Windows PowerShell, gunakan
 `Copy-Item .env.example .env` sebagai pengganti perintah `cp`.
+
+Pemeriksaan kode sebelum deploy:
+
+```bash
+npm run typecheck   # TypeScript web + server
+npm run lint        # ESLint (src/ dan server/)
+npm test            # node --test
+```
+
+Konfigurasi produksi, TURN, dan prosedur cadangan/pemulihan ada di
+[docs/deployment.md](docs/deployment.md).
+
+## Navigasi, editor, dan ekspor dokumen
+
+Navigasi memakai URL (`BrowserRouter`), sehingga setiap halaman bisa di-refresh
+dan dibagikan: `/directory`, `/workspace`, `/head-panel`, `/review-queue`,
+`/archive`, dan `/meeting`. Rute kosong atau tidak sesuai peran otomatis
+dialihkan ke beranda pengguna. Server produksi sudah menyajikan `index.html`
+untuk rute tersebut (SPA fallback).
+
+Penyusun dokumen memakai TipTap, bukan lagi `document.execCommand` yang sudah
+ditinggalkan browser. Tombol **Word (.docx)** dan **Unduh PDF** menghasilkan
+berkas asli lewat `docx` dan `jsPDF`; pustaka ekspor dimuat secara malas agar
+tidak memberati bundle awal. HTML dokumen tetap disanitasi sebelum disimpan,
+dipratinjau, atau diekspor.
+
+Saat `npm run dev`, origin loopback Vite (`http://localhost:5173` dan sejenisnya)
+diizinkan secara otomatis karena proxy mengganti header `Host` menjadi alamat
+API. Di produksi, tetap isi `CORS_ORIGIN` dengan origin frontend yang diizinkan.
 
 ## Pengguna dan konfigurasi
 

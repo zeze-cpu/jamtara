@@ -49,6 +49,14 @@ export interface LegalCase {
   updatedBy: string;
 }
 
+export interface PaginationMeta {
+  page: number;
+  pageSize: number;
+  total?: number;
+  totalPages?: number;
+  hasMore?: boolean | Record<string, boolean>;
+}
+
 export interface LegalDraft {
   id: string;
   roomId: string;
@@ -99,6 +107,7 @@ export interface ArchiveOverview {
   availableForReview: number;
   activeDocuments: number;
   storageBytes: number;
+  pagination?: PaginationMeta;
 }
 
 export interface WorkLog {
@@ -147,6 +156,7 @@ export interface RoomWorkspace {
   drafts: LegalDraft[];
   workLogs: WorkLog[];
   hearings?: CourtHearing[];
+  pagination?: PaginationMeta;
 }
 
 export interface HeadOverview {
@@ -177,6 +187,7 @@ export interface HeadOverview {
       fileSize?: number;
     }
   >;
+  pagination?: PaginationMeta;
 }
 
 export interface TeamPerformanceReport {
@@ -217,6 +228,21 @@ export interface MeetingRoomMeta {
   isConfidential: boolean;
   createdAt: string;
   activeParticipants: number;
+}
+
+export interface MeetingParticipant {
+  userId: string;
+  name: string;
+  title: string;
+  role: UserRole;
+  invitedAt: string;
+}
+
+export interface MeetingInviteCandidate {
+  id: string;
+  name: string;
+  title: string;
+  role: UserRole;
 }
 
 export interface OfficeNotification {

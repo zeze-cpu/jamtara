@@ -25,6 +25,9 @@ export const NotificationPopover: React.FC<NotificationPopoverProps> = ({
     unreadCount,
     loading,
     error,
+    page,
+    totalPages,
+    total,
     refresh,
     markRead,
     markAllRead,
@@ -68,7 +71,11 @@ export const NotificationPopover: React.FC<NotificationPopoverProps> = ({
           unreadCount={unreadCount}
           loading={loading}
           error={error}
-          onRefresh={() => void refresh()}
+          page={page}
+          totalPages={totalPages}
+          total={total}
+          onRefresh={() => void refresh(page)}
+          onPageChange={(nextPage) => void refresh(nextPage)}
           onMarkAllRead={() => void markAllRead()}
           onSelect={(notification) => void selectNotification(notification)}
           emptyHint={emptyHint}

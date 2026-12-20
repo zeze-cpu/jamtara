@@ -57,10 +57,10 @@ const principles = [
 ];
 
 const navigation = [
-  { href: '#beranda', label: 'About Me' },
+  { href: '#beranda', label: 'About Us' },
   { href: '#layanan', label: 'Our Service' },
   { href: '#pendekatan', label: 'Our Approach' },
-  { href: '#kontak', label: 'Contact' },
+  { href: '#kontak', label: 'Contact Us' },
 ];
 
 // Isi kanal publik di sini; data yang masih kosong tidak ditampilkan.

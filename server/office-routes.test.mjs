@@ -102,6 +102,35 @@ test('room entry requires a session and returns workspace only after password ve
   });
 });
 
+test('room entry locks a room after repeated wrong passwords', async () => {
+  const store = {
+    enterRoom: async (_session, _roomId, password) => (
+      password === 'correct'
+        ? { ok: true, accessMode: 'PASSWORD_VERIFIED', message: 'Akses diberikan.' }
+        : { ok: false, status: 403, reason: 'INVALID_PASSWORD', error: 'Sandi salah.' }
+    ),
+    getRoomWorkspace: async () => ({ id: 'room-101' }),
+  };
+
+  await withOfficeServer(store, '', async (baseUrl) => {
+    for (let attempt = 1; attempt <= 14; attempt += 1) {
+      const rejected = await requestJson(baseUrl, '/rooms/room-101/enter', {
+        method: 'POST',
+        body: { password: 'wrong' },
+      });
+      assert.equal(rejected.response.status, 403);
+    }
+
+    const locked = await requestJson(baseUrl, '/rooms/room-101/enter', {
+      method: 'POST',
+      body: { password: 'wrong' },
+    });
+    assert.equal(locked.response.status, 429);
+    assert.ok(Number(locked.response.headers.get('retry-after')) > 0);
+    assert.match(locked.data.error, /Terlalu banyak percobaan/i);
+  });
+});
+
 test('head account password route validates role and forwards password changes', async () => {
   let received;
   const store = {
@@ -235,7 +264,7 @@ test('document upload validates metadata, stores bytes under a generated name, a
     await withOfficeServer(store, uploadDir, async (baseUrl) => {
       const upload = (
         fileName,
-        { role = 'PENGACARA', accessLevel = metadata.accessLevel, bytes = Buffer.from('sample PDF') } = {}
+        { role = 'PENGACARA', accessLevel = metadata.accessLevel, bytes = Buffer.from('%PDF-1.7\nsample dokumen') } = {}
       ) => (
         fetch(`${baseUrl}/rooms/room-101/documents`, {
           method: 'POST',
@@ -252,6 +281,11 @@ test('document upload validates metadata, stores bytes under a generated name, a
       const invalid = await upload('client.exe');
       assert.equal(invalid.status, 400);
 
+      const disguised = await upload('disamarkan.pdf', { bytes: Buffer.from('MZ executable palsu') });
+      assert.equal(disguised.status, 400);
+      const disguisedResponse = /** @type {{ error: string }} */ (await disguised.json());
+      assert.match(disguisedResponse.error, /tidak sesuai dengan formatnya/i);
+
       const created = await upload(metadata.fileName);
       assert.equal(created.status, 201);
       const result = /** @type {{ draft: { id: string } }} */ (await created.json());
@@ -260,7 +294,10 @@ test('document upload validates metadata, stores bytes under a generated name, a
 
       const storedName = savedDraft.documentDetails.storedFileName;
       assert.match(storedName, /^[0-9a-f-]{36}\.pdf$/);
-      assert.deepEqual(await fs.readFile(path.join(uploadDir, storedName)), Buffer.from('sample PDF'));
+      assert.deepEqual(
+        await fs.readFile(path.join(uploadDir, storedName)),
+        Buffer.from('%PDF-1.7\nsample dokumen')
+      );
 
       const privateUpload = await upload('private.pdf', { accessLevel: 'Khusus Kepala Pengacara' });
       assert.equal(privateUpload.status, 403);
@@ -389,9 +426,13 @@ test('hearing route rejects invalid ranges and saves valid attendee data', async
 test('notification routes scope updates to the authenticated user and report missing items', async () => {
   const calls = [];
   const store = {
-    listNotifications: async (userId) => {
-      calls.push(['list', userId]);
+    listNotifications: async (userId, query) => {
+      calls.push(['list', userId, query?.page, query?.pageSize]);
       return [{ id: 'notice-1' }];
+    },
+    countNotifications: async (userId) => {
+      calls.push(['count', userId]);
+      return 1;
     },
     markAllNotificationsRead: async (userId) => {
       calls.push(['all', userId]);
@@ -404,11 +445,12 @@ test('notification routes scope updates to the authenticated user and report mis
   };
 
   await withOfficeServer(store, '', async (baseUrl) => {
-    const listed = await requestJson(baseUrl, '/notifications', {
+    const listed = await requestJson(baseUrl, '/notifications?page=2&pageSize=10', {
       headers: { 'X-Test-User': 'user-sari' },
     });
     assert.equal(listed.response.status, 200);
     assert.deepEqual(listed.data.notifications, [{ id: 'notice-1' }]);
+    assert.deepEqual(listed.data.pagination, { page: 2, pageSize: 10, total: 1, totalPages: 1 });
 
     const missing = await requestJson(baseUrl, '/notifications/missing/read', { method: 'PATCH' });
     assert.equal(missing.response.status, 404);
@@ -418,7 +460,8 @@ test('notification routes scope updates to the authenticated user and report mis
     assert.equal(all.data.updated, 2);
   });
   assert.deepEqual(calls, [
-    ['list', 'user-sari'],
+    ['list', 'user-sari', '2', '10'],
+    ['count', 'user-sari'],
     ['one', 'user-lawyer', 'missing'],
     ['one', 'user-lawyer', 'notice-1'],
     ['all', 'user-lawyer'],

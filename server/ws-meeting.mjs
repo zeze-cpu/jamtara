@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
+import { getSessionTokenFromCookie } from './http-cookie.mjs';
 
 const meetingRooms = new Map();
 
@@ -47,14 +48,35 @@ export function closeMeetingRoom(roomId) {
   meetingRooms.delete(roomId);
 }
 
-export function attachMeetingWebSocket(httpServer, { authenticate, getMeeting, canJoinMeeting }) {
+export function attachMeetingWebSocket(
+  httpServer,
+  { authenticate, getMeeting, canJoinMeeting, allowedOrigins = new Set() }
+) {
   const wss = new WebSocketServer({
     server: httpServer,
     path: '/ws',
     maxPayload: 2 * 1024 * 1024,
   });
 
-  wss.on('connection', (ws) => {
+  // Browser selalu mengirim Origin pada handshake WebSocket. Origin yang tidak
+  // dikenal ditolak (audit P1 #11). Klien non-browser tanpa Origin tetap
+  // dilindungi oleh token sesi pada pesan authenticate.
+  const originAllowed = (origin, host) => {
+    if (!origin) return true;
+    if (allowedOrigins.has(origin)) return true;
+    try {
+      return Boolean(host) && new URL(origin).host === host;
+    } catch {
+      return false;
+    }
+  };
+
+  wss.on('connection', (ws, req) => {
+    if (!originAllowed(req.headers.origin, req.headers.host)) {
+      ws.close(1008, 'Origin not allowed');
+      return;
+    }
+    const cookieToken = getSessionTokenFromCookie(req.headers.cookie);
     let sessionInfo = null;
     let joinedRoomId = null;
     let myPeerId = null;
@@ -97,7 +119,7 @@ export function attachMeetingWebSocket(httpServer, { authenticate, getMeeting, c
           ws.close(1008, 'Authentication required');
           return;
         }
-        const token = typeof msg.token === 'string' ? msg.token.trim() : '';
+        const token = typeof msg.token === 'string' ? msg.token.trim() : cookieToken;
         if (!token || token.length > 96) {
           ws.close(1008, 'Invalid session');
           return;

@@ -209,6 +209,30 @@ test('login handler: kegagalan dari banyak IP mengunci akun, bukan seluruh kanto
   assert.equal(otherUser.res.statusCode, 401, 'akun lain tetap bisa mencoba');
 });
 
+test('login handler: onSuccess dapat memasang cookie dan menyembunyikan token', async () => {
+  const guard = createLoginGuard();
+  let receivedResult = null;
+  const handler = createLoginHandler({
+    guard,
+    authenticate: async () => SESSION,
+    onSuccess(req, res, result) {
+      receivedResult = result;
+      res.setHeader('Set-Cookie', 'jamtara_session=tok-123; HttpOnly; SameSite=Lax');
+      return { user: result.user };
+    },
+  });
+
+  const req = { ip: '10.0.0.1', body: { username: 'budi', password: 'benar', remember: true } };
+  const res = createResponse();
+  await handler(req, res, (err) => assert.fail(`next() tidak diharapkan: ${err}`));
+
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.body, { user: SESSION.user });
+  assert.equal(Object.hasOwn(res.body || {}, 'token'), false);
+  assert.match(res.headers['set-cookie'], /HttpOnly/);
+  assert.deepEqual(receivedResult, SESSION);
+});
+
 // Uji lewat HTTP sungguhan untuk memastikan header dan body yang diterima klien
 // memang seperti yang dibaca api.ts (res.status 429 + data.error).
 test('login handler: lewat Express, klien menerima 429 + Retry-After + pesan', async () => {

@@ -14,3 +14,5 @@ dist/
 server/data/runtime-store.json
 server/document-uploads/
 *.log
+
+/docs/

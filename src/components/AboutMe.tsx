@@ -75,7 +75,7 @@ const AboutMe: React.FC<AboutMeProps> = ({ backgroundImage }) => (
         </p>
         <div className="text-right">
           <p className="mt-2 font-serif-legal text-2xl font-semibold text-white sm:text-3xl">
-            IMRAN PASARIBU, S.H.
+            IMRAN PASARIBU, S.H., M.H.
           </p>
         </div>
       </div>

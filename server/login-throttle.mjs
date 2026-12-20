@@ -111,7 +111,7 @@ export function createRateLimiter({
   };
 }
 
-function formatRetryAfter(seconds) {
+export function formatRetryAfter(seconds) {
   if (seconds < 60) return `${seconds} detik`;
   return `${Math.ceil(seconds / 60)} menit`;
 }
@@ -217,6 +217,81 @@ export function createLoginGuard({
       if (ipIsTracked(ip)) ipLimiter.reset(`ip:${normalizeIp(ip)}`);
       const normalized = normalizeUsername(username);
       if (normalized) accountLimiter.reset(`user:${normalized}`);
+    },
+  };
+}
+
+/**
+ * Pembatas percobaan sandi ruang kerja (POST /api/rooms/:roomId/enter).
+ *
+ * Dua lapis, mengikuti pola login:
+ *  - per ruangan, untuk menahan tebakan sandi ke satu ruangan dari banyak host;
+ *  - per alamat IP, untuk menahan satu host yang mencoba banyak ruangan.
+ *
+ * Loopback tidak dihitung per-IP karena proxy Vite saat `npm run dev` membuat
+ * semua permintaan tampak berasal dari 127.0.0.1. Batas per-ruangan tetap
+ * berjalan dan merupakan pertahanan utama.
+ *
+ * @param {object} [options]
+ * @param {number} [options.maxRoomFailures]
+ * @param {number} [options.maxIpFailures]
+ * @param {number} [options.windowMs]
+ * @param {number} [options.roomLockoutMs]
+ * @param {number} [options.ipLockoutMs]
+ * @param {boolean} [options.trustLoopback]
+ * @param {() => number} [options.now]
+ */
+export function createRoomEntryGuard({
+  maxRoomFailures = 15,
+  maxIpFailures = 50,
+  windowMs = 15 * MINUTE,
+  roomLockoutMs = 15 * MINUTE,
+  ipLockoutMs = 15 * MINUTE,
+  trustLoopback = true,
+  now,
+} = {}) {
+  const roomLimiter = createRateLimiter({
+    maxFailures: maxRoomFailures,
+    windowMs,
+    lockoutMs: roomLockoutMs,
+    now,
+  });
+  const ipLimiter = createRateLimiter({
+    maxFailures: maxIpFailures,
+    windowMs,
+    lockoutMs: ipLockoutMs,
+    now,
+  });
+
+  const ipIsTracked = (ip) => !(trustLoopback && isLoopbackIp(ip));
+  const roomKey = (roomId) => `room:${String(roomId || '').slice(0, 64)}`;
+
+  return {
+    check(ip, roomId) {
+      const roomResult = roomLimiter.check(roomKey(roomId));
+      const ipResult = ipIsTracked(ip)
+        ? ipLimiter.check(`ip:${normalizeIp(ip)}`)
+        : { allowed: true, retryAfterSeconds: 0 };
+
+      if (roomResult.allowed && ipResult.allowed) {
+        return { allowed: true, retryAfterSeconds: 0, message: '' };
+      }
+      const retryAfterSeconds = Math.max(roomResult.retryAfterSeconds, ipResult.retryAfterSeconds);
+      return {
+        allowed: false,
+        retryAfterSeconds,
+        message: `Terlalu banyak percobaan sandi ruangan. Coba lagi dalam ${formatRetryAfter(retryAfterSeconds)}.`,
+      };
+    },
+
+    recordFailure(ip, roomId) {
+      roomLimiter.recordFailure(roomKey(roomId));
+      if (ipIsTracked(ip)) ipLimiter.recordFailure(`ip:${normalizeIp(ip)}`);
+    },
+
+    recordSuccess(ip, roomId) {
+      roomLimiter.reset(roomKey(roomId));
+      if (ipIsTracked(ip)) ipLimiter.reset(`ip:${normalizeIp(ip)}`);
     },
   };
 }

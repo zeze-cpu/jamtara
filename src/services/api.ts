@@ -5,49 +5,35 @@ import type {
   LegalCase,
   LegalDraft,
   LawyerRoomSummary,
+  MeetingInviteCandidate,
+  MeetingParticipant,
   MeetingRoomMeta,
   OfficeNotification,
+  PaginationMeta,
   RoomWorkspace,
   TeamPerformanceReport,
   UserProfile,
   WorkLog,
 } from '../types/office';
 
-const TOKEN_KEY = 'jamtara_office_token';
-
-export function getStoredToken(): string | null {
-  return localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY);
-}
-
-export function setStoredToken(token: string | null, remember = true) {
-  localStorage.removeItem(TOKEN_KEY);
-  sessionStorage.removeItem(TOKEN_KEY);
-  if (token) {
-    if (remember) {
-      localStorage.setItem(TOKEN_KEY, token);
-    } else {
-      sessionStorage.setItem(TOKEN_KEY, token);
-    }
-  }
-}
-
 async function request<T>(
   path: string,
   options: RequestInit = {},
   timeoutMs = 15000
 ): Promise<T> {
-  const token = getStoredToken();
   const controller = new AbortController();
   const timeoutId = window.setTimeout(() => controller.abort(), timeoutMs);
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...(options.headers as Record<string, string> | undefined),
   };
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
-  }
   try {
-    const res = await fetch(path, { ...options, headers, signal: controller.signal });
+    const res = await fetch(path, {
+      ...options,
+      headers,
+      credentials: 'include',
+      signal: controller.signal,
+    });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       if (data.error) throw new Error(data.error);
@@ -59,7 +45,7 @@ async function request<T>(
     return data as T;
   } catch (err) {
     if (err instanceof Error && err.name === 'AbortError') {
-      throw new Error('Server tidak merespons dalam 15 detik. Periksa layanan API dan MySQL, lalu coba lagi.');
+      throw new Error('Server tidak merespons dalam 15 detik. Periksa layanan API dan MySQL, lalu coba lagi.', { cause: err });
     }
     throw err;
   } finally {
@@ -67,11 +53,19 @@ async function request<T>(
   }
 }
 
+const pageQuery = (page?: number, pageSize?: number) => {
+  const params = new URLSearchParams();
+  if (page) params.set('page', String(page));
+  if (pageSize) params.set('pageSize', String(pageSize));
+  const query = params.toString();
+  return query ? `?${query}` : '';
+};
+
 export const api = {
-  login(username: string, password: string) {
-    return request<{ token: string; user: UserProfile }>('/api/auth/login', {
+  login(username: string, password: string, remember = true) {
+    return request<{ user: UserProfile }>('/api/auth/login', {
       method: 'POST',
-      body: JSON.stringify({ username, password }),
+      body: JSON.stringify({ username, password, remember }),
     });
   },
   me() {
@@ -100,8 +94,10 @@ export const api = {
       body: JSON.stringify({ password }),
     });
   },
-  getWorkspace(roomId: string) {
-    return request<{ workspace: RoomWorkspace }>(`/api/rooms/${roomId}/workspace`);
+  getWorkspace(roomId: string, page?: number, pageSize?: number) {
+    return request<{ workspace: RoomWorkspace }>(
+      `/api/rooms/${encodeURIComponent(roomId)}/workspace${pageQuery(page, pageSize)}`
+    );
   },
   changeRoomPassword(roomId: string, currentPassword: string, newPassword: string) {
     return request<{ ok: boolean; message: string }>(`/api/rooms/${roomId}/change-password`, {
@@ -165,15 +161,23 @@ export const api = {
     }, 120000);
   },
   async downloadDraftFile(draftId: string) {
-    const token = getStoredToken();
     const response = await fetch(`/api/drafts/${draftId}/file`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      credentials: 'include',
     });
     if (!response.ok) {
       const data = await response.json().catch(() => ({}));
       throw new Error(data.error || `Unduhan gagal (${response.status}).`);
     }
     return response.blob();
+  },
+  getDraft(draftId: string) {
+    return request<{ draft: LegalDraft }>(`/api/drafts/${encodeURIComponent(draftId)}`);
+  },
+  deleteDraft(draftId: string) {
+    return request<{ ok: boolean; removedFile: boolean }>(
+      `/api/drafts/${encodeURIComponent(draftId)}`,
+      { method: 'DELETE' }
+    );
   },
   reviewDraft(draftId: string, reviewStatus: LegalDraft['reviewStatus'], headLawyerNote: string) {
     return request<{ draft: LegalDraft }>(`/api/drafts/${draftId}/review`, {
@@ -204,11 +208,11 @@ export const api = {
       method: 'DELETE',
     });
   },
-  getHeadOverview() {
-    return request<{ overview: HeadOverview }>('/api/head/overview');
+  getHeadOverview(page?: number, pageSize?: number) {
+    return request<{ overview: HeadOverview }>(`/api/head/overview${pageQuery(page, pageSize)}`);
   },
-  getArchive() {
-    return request<{ archive: ArchiveOverview }>('/api/head/archive');
+  getArchive(page?: number, pageSize?: number) {
+    return request<{ archive: ArchiveOverview }>(`/api/head/archive${pageQuery(page, pageSize)}`);
   },
   archiveDraft(draftId: string) {
     return request<{ ok: boolean }>(`/api/drafts/${encodeURIComponent(draftId)}/archive`, {
@@ -224,8 +228,10 @@ export const api = {
     const params = new URLSearchParams({ start, end });
     return request<{ report: TeamPerformanceReport }>(`/api/head/performance-report?${params.toString()}`);
   },
-  getNotifications() {
-    return request<{ notifications: OfficeNotification[] }>('/api/notifications');
+  getNotifications(page?: number, pageSize?: number) {
+    return request<{ notifications: OfficeNotification[]; pagination: PaginationMeta }>(
+      `/api/notifications${pageQuery(page, pageSize)}`
+    );
   },
   markNotificationRead(notificationId: string) {
     return request<{ ok: boolean }>(`/api/notifications/${encodeURIComponent(notificationId)}/read`, { method: 'PATCH' });
@@ -235,6 +241,31 @@ export const api = {
   },
   getMeetings() {
     return request<{ meetings: MeetingRoomMeta[] }>('/api/meetings');
+  },
+  getMeeting(meetingId: string) {
+    return request<{ meeting: MeetingRoomMeta }>(`/api/meetings/${encodeURIComponent(meetingId)}`);
+  },
+  getMeetingParticipants(meetingId: string) {
+    return request<{ participants: MeetingParticipant[] }>(
+      `/api/meetings/${encodeURIComponent(meetingId)}/participants`
+    );
+  },
+  getMeetingInviteCandidates(meetingId: string) {
+    return request<{ candidates: MeetingInviteCandidate[] }>(
+      `/api/meetings/${encodeURIComponent(meetingId)}/invite-candidates`
+    );
+  },
+  inviteMeetingParticipant(meetingId: string, userId: string) {
+    return request<{ ok: boolean }>(
+      `/api/meetings/${encodeURIComponent(meetingId)}/participants`,
+      { method: 'POST', body: JSON.stringify({ userId }) }
+    );
+  },
+  removeMeetingParticipant(meetingId: string, userId: string) {
+    return request<{ ok: boolean }>(
+      `/api/meetings/${encodeURIComponent(meetingId)}/participants/${encodeURIComponent(userId)}`,
+      { method: 'DELETE' }
+    );
   },
   getIceServers() {
     return request<{ iceServers: RTCIceServer[]; turnAvailable: boolean }>('/api/meetings/ice-servers');

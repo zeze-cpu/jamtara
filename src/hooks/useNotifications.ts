@@ -12,6 +12,7 @@ import { api } from '../services/api';
  * sebagai dependensi efek interval dan sebagai aksi "Coba lagi" di popover.
  */
 const POLL_INTERVAL_MS = 30000;
+const PAGE_SIZE = 20;
 
 export const formatNotificationDate = (value: string) => {
   const date = new Date(value.replace(' ', 'T'));
@@ -29,10 +30,13 @@ export interface NotificationsController {
   unreadCount: number;
   loading: boolean;
   error: string;
-  refresh: () => Promise<void>;
+  page: number;
+  totalPages: number;
+  total: number;
+  refresh: (page?: number) => Promise<void>;
   /**
    * Menandai satu notifikasi sebagai terbaca. Mengembalikan `false` bila
-   * penandaan gagal — pemanggil harus berhenti dan membiarkan popover terbuka
+   * penandaan gagal - pemanggil harus berhenti dan membiarkan popover terbuka
    * agar pesan galat tetap terlihat.
    */
   markRead: (notification: OfficeNotification) => Promise<boolean>;
@@ -43,13 +47,19 @@ export const useNotifications = (): NotificationsController => {
   const [notifications, setNotifications] = useState<OfficeNotification[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [total, setTotal] = useState(0);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (targetPage = 1) => {
     setLoading(true);
     setError('');
     try {
-      const result = await api.getNotifications();
+      const result = await api.getNotifications(targetPage, PAGE_SIZE);
       setNotifications(result.notifications);
+      setPage(result.pagination?.page ?? targetPage);
+      setTotalPages(result.pagination?.totalPages ?? 1);
+      setTotal(result.pagination?.total ?? result.notifications.length);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Notifikasi gagal dimuat.');
     } finally {
@@ -58,10 +68,10 @@ export const useNotifications = (): NotificationsController => {
   }, []);
 
   useEffect(() => {
-    void refresh();
-    const intervalId = window.setInterval(() => void refresh(), POLL_INTERVAL_MS);
+    void refresh(page);
+    const intervalId = window.setInterval(() => void refresh(page), POLL_INTERVAL_MS);
     return () => window.clearInterval(intervalId);
-  }, [refresh]);
+  }, [refresh, page]);
 
   const markRead = useCallback(async (notification: OfficeNotification) => {
     if (notification.isRead) return true;
@@ -88,5 +98,5 @@ export const useNotifications = (): NotificationsController => {
 
   const unreadCount = notifications.filter((notification) => !notification.isRead).length;
 
-  return { notifications, unreadCount, loading, error, refresh, markRead, markAllRead };
+  return { notifications, unreadCount, loading, error, page, totalPages, total, refresh, markRead, markAllRead };
 };

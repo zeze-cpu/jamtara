@@ -1,5 +1,5 @@
 import React from 'react';
-import { Briefcase, CalendarDays, Check, ChevronLeft, Clock, FileText, FolderOpen, Info, Layers, Pencil, Printer, Scale, Trash2, UploadCloud, UsersRound } from 'lucide-react';
+import { Briefcase, CalendarDays, Check, ChevronDown, ChevronLeft, Clock, FileText, FolderOpen, Info, Layers, Pencil, Printer, Scale, Trash2, UploadCloud, UsersRound } from 'lucide-react';
 import { CASE_STATUSES } from '../../data/legalTemplates';
 import type { CourtHearing, LegalCase, LegalDraft, WorkLog } from '../../types/office';
 import { formatCaseDate } from './helpers';
@@ -49,108 +49,116 @@ export const CaseDetailView: React.FC<CaseDetailViewProps> = ({
   onEditHearing,
   onDeleteHearing,
 }) => (
-      <section className="space-y-4">
-        <section className="overflow-hidden rounded-xl border border-[#D4A039]/45 bg-[linear-gradient(110deg,#0D2035,#071426_68%,#0B1C2F)] shadow-[0_12px_30px_rgba(2,10,20,0.18)]">
-          <header className="flex flex-col gap-3 border-b border-white/[0.1] px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+      <section className="space-y-3">
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={onBack}
-              className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border border-[#D4A039]/45 px-3 text-xs font-semibold text-white/80 transition hover:bg-[#D4A039]/10 hover:text-[#F0C978] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E5BD69]"
+              className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border border-white/[0.12] bg-[#0C1C30] px-3 text-xs font-semibold text-white/80 transition hover:border-[#D4A039]/45 hover:text-[#F0C978] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E5BD69]"
             >
               <ChevronLeft className="h-4 w-4" />
               Kembali
             </button>
-            <div className="flex flex-wrap gap-2 sm:justify-end">
+            <span className="text-xs font-medium text-white/45">Detail perkara</span>
+            <details className="group relative">
+              <summary className="flex min-h-9 cursor-pointer list-none items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-white/50 transition hover:bg-white/[0.05] hover:text-white/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E5BD69]">
+                Bagian lain <ChevronDown className="h-3.5 w-3.5 transition group-open:rotate-180" />
+              </summary>
+              <div className="absolute left-0 top-full z-30 mt-1 min-w-48 rounded-lg border border-white/[0.1] bg-[#0C1C30] p-1.5 shadow-xl">
+                {[
+                  { id: 'summary' as CaseDetailTab, label: 'Ringkasan' },
+                  { id: 'hearings' as CaseDetailTab, label: 'Jadwal Sidang' },
+                  { id: 'documents' as CaseDetailTab, label: 'Dokumen' },
+                  { id: 'team' as CaseDetailTab, label: 'Tim Penanganan' },
+                  { id: 'notes' as CaseDetailTab, label: 'Catatan & Tugas' },
+                  { id: 'history' as CaseDetailTab, label: 'Riwayat' },
+                ].map(({ id, label }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={(event) => {
+                      event.currentTarget.closest('details')?.removeAttribute('open');
+                      onSelectTab(id);
+                    }}
+                    className={`block min-h-9 w-full rounded-md px-3 text-left text-xs transition hover:bg-white/[0.07] ${activeTab === id ? 'text-[#F0C978]' : 'text-white/75'}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </details>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border border-white/[0.12] bg-[#0C1C30] px-3 text-xs font-semibold text-white/80 transition hover:border-[#D4A039]/45 hover:text-[#F0C978] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E5BD69]"
+            >
+              <Printer className="h-4 w-4 text-[#E5BD69]" />
+              Cetak / Unduh
+            </button>
               <button
                 type="button"
                 onClick={() => document.getElementById('detail-case-status')?.focus()}
-                className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-[#D4A039]/55 px-4 text-xs font-semibold text-white/85 transition hover:bg-[#D4A039]/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E5BD69]"
+                className="inline-flex min-h-9 items-center justify-center gap-2 rounded-lg bg-[#F0C978] px-3 text-xs font-bold text-[#101A29] transition hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
               >
-                <Pencil className="h-4 w-4 text-[#E5BD69]" />
+                <Pencil className="h-3.5 w-3.5" />
                 Ubah Status
               </button>
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-[#D4A039]/55 px-4 text-xs font-semibold text-white/85 transition hover:bg-[#D4A039]/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E5BD69]"
-              >
-                <Printer className="h-4 w-4 text-[#E5BD69]" />
-                Cetak / Unduh
-              </button>
-            </div>
-          </header>
+          </div>
+        </header>
 
-          <div className="grid gap-4 p-4 sm:p-5 lg:grid-cols-[minmax(0,1.6fr)_repeat(3,minmax(125px,.6fr))] lg:items-center">
-            <div className="flex min-w-0 items-center gap-4">
-              <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-[#9E1B1E]/35 text-[#F3A59B]">
-                <Scale className="h-9 w-9" />
+        <section className="overflow-hidden rounded-xl border border-[#D4A039]/35 bg-[linear-gradient(110deg,#0D2035,#0B1C2F)] shadow-[0_12px_30px_rgba(2,10,20,0.16)]">
+          <div className="p-4 sm:p-5">
+            <div className="flex min-w-0 items-center gap-3.5">
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-[#D4A039]/25 bg-[#D4A039]/[0.12] text-[#F0C978]">
+                <Scale className="h-6 w-6" />
               </span>
               <div className="min-w-0">
-                <span className="inline-flex rounded-md bg-[#9E1B1E]/40 px-2.5 py-1 text-[10px] font-semibold text-rose-100">{caseItem.category}</span>
-                <h3 className="mt-1 font-serif-legal text-xl font-semibold text-white sm:text-2xl">{caseItem.caseNumber}</h3>
-                <p className="mt-1 line-clamp-1 text-xs text-white/65">{caseItem.summary || caseItem.opposingParty || 'Informasi perkara'}</p>
+                <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#F0C978]">{caseItem.category}</p>
+                <h1 className="mt-0.5 truncate font-serif-legal text-xl font-semibold tracking-tight text-white sm:text-2xl">Perkara {caseItem.caseNumber}</h1>
               </div>
             </div>
-            <div className="border-t border-white/[0.1] pt-3 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
-              <p className="text-[10px] font-semibold uppercase tracking-wide text-white/40">Klien</p>
-              <p className="mt-1 text-xs font-medium text-white/85">{caseItem.clientName}</p>
+            <div className="mt-4 grid gap-3 border-t border-white/[0.1] pt-3 sm:grid-cols-3 sm:gap-0">
+              <div className="min-w-0 sm:pr-4">
+                <p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-white/45">Klien</p>
+                <p className="mt-1 truncate text-xs font-medium text-white/90">{caseItem.clientName}</p>
+              </div>
+              <div className="min-w-0 border-t border-white/[0.08] pt-3 sm:border-l sm:border-t-0 sm:px-4 sm:pt-0">
+                <p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-white/45">Pengadilan</p>
+                <p className="mt-1 truncate text-xs font-medium text-white/90">{caseItem.court || 'Belum ditentukan'}</p>
+              </div>
+              <div className="min-w-0 border-t border-white/[0.08] pt-3 sm:border-l sm:border-t-0 sm:pl-4 sm:pt-0">
+                <p className="text-[9px] font-semibold uppercase tracking-[0.14em] text-white/45">Status</p>
+                <select
+                  id="detail-case-status"
+                  aria-label={`Ubah status perkara ${caseItem.caseNumber}`}
+                  value={caseItem.status}
+                  onChange={(event) => onStatusChange(event.target.value)}
+                  className="mt-1 max-w-full rounded-md border border-[#D4A039]/35 bg-[#D4A039]/[0.1] px-2.5 py-1.5 text-[10px] font-semibold text-[#F0C978] outline-none focus:ring-2 focus:ring-[#E5BD69]/40"
+                >
+                  {!CASE_STATUSES.includes(caseItem.status) && (
+                    <option value={caseItem.status} className="bg-[#0C1C30] text-white">{caseItem.status}</option>
+                  )}
+                  {CASE_STATUSES.map((status) => (
+                    <option key={status} value={status} className="bg-[#0C1C30] text-white">{status}</option>
+                  ))}
+                </select>
             </div>
-            <div className="border-t border-white/[0.1] pt-3 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
-              <p className="text-[10px] font-semibold uppercase tracking-wide text-white/40">Pengadilan</p>
-              <p className="mt-1 text-xs font-medium text-white/85">{caseItem.court || 'Belum ditentukan'}</p>
-            </div>
-            <div className="border-t border-white/[0.1] pt-3 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
-              <p className="text-[10px] font-semibold uppercase tracking-wide text-white/40">Status</p>
-              <select
-                id="detail-case-status"
-                aria-label={`Ubah status perkara ${caseItem.caseNumber}`}
-                value={caseItem.status}
-                onChange={(event) => onStatusChange(event.target.value)}
-                className="mt-1 max-w-full rounded-md border border-[#D4A039]/30 bg-[#0C1C30] px-2.5 py-1.5 text-[10px] font-semibold text-[#F0C978] outline-none focus:ring-2 focus:ring-[#E5BD69]/40"
-              >
-                {CASE_STATUSES.map((status) => (
-                  <option key={status} value={status} className="bg-[#0C1C30] text-white">{status}</option>
-                ))}
-              </select>
-            </div>
+          </div>
           </div>
         </section>
 
-        <nav aria-label="Detail perkara" role="tablist" className="flex gap-2 overflow-x-auto rounded-xl border border-white/[0.08] bg-[#0C1C30] p-2">
-          {[
-            { id: 'summary' as CaseDetailTab, label: 'Ringkasan', icon: FileText },
-            { id: 'hearings' as CaseDetailTab, label: 'Jadwal Sidang', icon: CalendarDays },
-            { id: 'documents' as CaseDetailTab, label: 'Dokumen', icon: FolderOpen },
-            { id: 'team' as CaseDetailTab, label: 'Tim Penanganan', icon: UsersRound },
-            { id: 'notes' as CaseDetailTab, label: 'Catatan & Tugas', icon: Briefcase },
-            { id: 'history' as CaseDetailTab, label: 'Riwayat', icon: Clock },
-          ].map(({ id, label, icon: Icon }) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={activeTab === id}
-              onClick={() => onSelectTab(id)}
-              className={`inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-lg px-3.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E5BD69] sm:px-4 ${
-                activeTab === id
-                  ? 'bg-gradient-to-br from-[#F0C978] to-[#D4A039] text-[#101A29]'
-                  : 'border border-white/[0.05] bg-[#071426]/60 text-white/65 hover:bg-white/[0.06] hover:text-white'
-              }`}
-            >
-              <Icon className="h-4 w-4" />
-              {label}
-            </button>
-          ))}
-        </nav>
-
         {activeTab === 'summary' && (
-          <div role="tabpanel" className="grid items-start gap-3 xl:grid-cols-[minmax(0,.95fr)_minmax(0,1.05fr)_minmax(0,1.15fr)]">
+          <div role="tabpanel" className="space-y-3">
+          <div className="grid items-start gap-3 md:grid-cols-[minmax(0,.95fr)_minmax(0,1.05fr)]">
             <div className="space-y-3">
-              <section className="overflow-hidden rounded-xl border border-[#D4A039]/35 bg-[#0C1C30]">
-                <h3 className="flex items-center gap-2 border-b border-white/[0.08] px-3 py-2.5 text-sm font-semibold text-white">
+              <section className="overflow-hidden rounded-xl border border-white/[0.1] bg-[#101E30]">
+                <h3 className="flex items-center gap-2 border-b border-white/[0.08] px-3.5 py-3 text-xs font-semibold text-white">
                   <Info className="h-4 w-4 text-[#E5BD69]" /> Informasi Perkara
                 </h3>
-                <dl className="divide-y divide-white/[0.06] px-3">
+                <dl className="divide-y divide-white/[0.06] px-3.5">
                   {[
                     ['Nomor Perkara', caseItem.caseNumber],
                     ['Jenis Perkara', caseItem.category],
@@ -159,26 +167,26 @@ export const CaseDetailView: React.FC<CaseDetailViewProps> = ({
                     ['Nilai Sengketa', caseItem.disputeValue || 'Belum dicatat'],
                     ['Status', caseItem.status],
                   ].map(([label, value]) => (
-                    <div key={label} className="grid grid-cols-[minmax(92px,.75fr)_minmax(0,1.25fr)] gap-2 py-2 text-xs">
+                    <div key={label} className="grid grid-cols-[minmax(92px,.72fr)_minmax(0,1.28fr)] gap-3 py-2.5 text-[11px]">
                       <dt className="text-white/50">{label}</dt>
-                      <dd className="break-words text-white/85">{value}</dd>
+                      <dd className="break-words font-medium text-white/90">{value}</dd>
                     </div>
                   ))}
                 </dl>
               </section>
-              <section className="overflow-hidden rounded-xl border border-[#D4A039]/35 bg-[#0C1C30]">
-                <h3 className="flex items-center gap-2 border-b border-white/[0.08] px-3 py-2.5 text-sm font-semibold text-white">
+              <section className="overflow-hidden rounded-xl border border-white/[0.1] bg-[#101E30]">
+                <h3 className="flex items-center gap-2 border-b border-white/[0.08] px-3.5 py-3 text-xs font-semibold text-white">
                   <UsersRound className="h-4 w-4 text-[#E5BD69]" /> Pihak Terkait
                 </h3>
-                <dl className="divide-y divide-white/[0.06] px-3">
-                  <div className="grid grid-cols-[minmax(92px,.75fr)_minmax(0,1.25fr)] gap-2 py-2 text-xs">
+                <dl className="divide-y divide-white/[0.06] px-3.5">
+                  <div className="grid grid-cols-[minmax(92px,.72fr)_minmax(0,1.28fr)] gap-3 py-2.5 text-[11px]">
                     <dt className="text-white/50">Klien</dt><dd className="text-white/85">{caseItem.clientName}</dd>
                   </div>
-                  <div className="grid grid-cols-[minmax(92px,.75fr)_minmax(0,1.25fr)] gap-2 py-2 text-xs">
+                  <div className="grid grid-cols-[minmax(92px,.72fr)_minmax(0,1.28fr)] gap-3 py-2.5 text-[11px]">
                     <dt className="text-white/50">Pihak Lawan</dt><dd className="text-white/85">{caseItem.opposingParty || 'Belum dicatat'}</dd>
                   </div>
                   {hearings[0]?.judge && (
-                    <div className="grid grid-cols-[minmax(92px,.75fr)_minmax(0,1.25fr)] gap-2 py-2 text-xs">
+                    <div className="grid grid-cols-[minmax(92px,.72fr)_minmax(0,1.28fr)] gap-3 py-2.5 text-[11px]">
                       <dt className="text-white/50">Majelis Hakim</dt><dd className="text-white/85">{hearings[0].judge}</dd>
                     </div>
                   )}
@@ -187,49 +195,16 @@ export const CaseDetailView: React.FC<CaseDetailViewProps> = ({
             </div>
 
             <div className="space-y-3">
-              <section className="overflow-hidden rounded-xl border border-[#D4A039]/35 bg-[#0C1C30]">
-                <h3 className="flex items-center gap-2 border-b border-white/[0.08] px-3 py-2.5 text-sm font-semibold text-white">
-                  <FileText className="h-4 w-4 text-[#E5BD69]" /> Uraian Singkat Perkara
-                </h3>
-                <p className="whitespace-pre-wrap p-3 text-xs leading-5 text-white/75">{caseItem.summary || 'Belum ada uraian perkara.'}</p>
-              </section>
-              <section className="overflow-hidden rounded-xl border border-[#D4A039]/35 bg-[#0C1C30]">
-                <h3 className="flex items-center gap-2 border-b border-white/[0.08] px-3 py-2.5 text-sm font-semibold text-white">
-                  <Layers className="h-4 w-4 text-[#E5BD69]" /> Progres Penanganan
-                </h3>
-                <div className="space-y-3 p-3">
-                  <div className="flex items-start gap-3">
-                    <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-300"><Check className="h-3.5 w-3.5" /></span>
-                    <div><p className="text-xs font-medium text-white">Perkara didaftarkan</p><p className="mt-0.5 text-[10px] text-white/45">{formatCaseDate(caseItem.createdAt)}</p></div>
-                  </div>
-                  <div className="flex items-start gap-3">
-                    <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-[#E5BD69] bg-[#D4A039]/15 text-[#F0C978]"><span className="h-2 w-2 rounded-full bg-current" /></span>
-                    <div><p className="text-xs font-medium text-white">{caseItem.status}</p><p className="mt-0.5 text-[10px] text-[#E5BD69]">Status saat ini</p></div>
-                  </div>
-                  {upcomingHearings.slice(0, 2).map((hearing) => (
-                    <div key={hearing.id} className="flex items-start gap-3">
-                      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white/[0.08] text-white/50"><CalendarDays className="h-3 w-3" /></span>
-                      <div><p className="text-xs font-medium text-white/85">{hearing.agenda}</p><p className="mt-0.5 text-[10px] text-white/45">{formatCaseDate(hearing.hearingDate)}</p></div>
-                    </div>
-                  ))}
-                </div>
-              </section>
-            </div>
-
-            <div className="space-y-3">
-              <section className="overflow-hidden rounded-xl border border-[#D4A039]/35 bg-[#0C1C30]">
-                <div className="flex items-center justify-between border-b border-white/[0.08] px-3 py-2.5">
-                  <h3 className="flex items-center gap-2 text-sm font-semibold text-white"><CalendarDays className="h-4 w-4 text-[#E5BD69]" /> Agenda Sidang Berikutnya</h3>
-                  <button type="button" onClick={() => onSelectTab('hearings')} className="text-[10px] font-semibold text-[#E5BD69] hover:text-[#F0C978]">Semua</button>
+              <section className="overflow-hidden rounded-xl border border-white/[0.1] bg-[#101E30]">
+                <div className="flex items-center justify-between border-b border-white/[0.08] px-3.5 py-3">
+                  <h3 className="flex items-center gap-2 text-xs font-semibold text-white"><CalendarDays className="h-4 w-4 text-[#E5BD69]" /> Agenda Sidang Berikutnya</h3>
+                  <button type="button" onClick={() => onSelectTab('hearings')} className="text-[10px] font-semibold text-[#F0C978] hover:text-white">Semua <span aria-hidden="true">→</span></button>
                 </div>
                 {upcomingHearings[0] ? (
-                  <div className="m-2.5 flex gap-3 rounded-lg border border-[#D4A039]/30 bg-[#D4A039]/[0.07] p-3">
-                    <div className="flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-lg bg-violet-500/20 text-violet-200">
-                      <span className="font-serif-legal text-xl font-semibold leading-none">{upcomingHearings[0].hearingDate.slice(8, 10)}</span>
-                      <span className="mt-1 text-[9px] uppercase">{formatCaseDate(upcomingHearings[0].hearingDate).split(' ')[1]}</span>
-                    </div>
+                  <div className="m-2.5 flex min-h-[66px] items-center gap-3 rounded-lg border border-white/[0.08] bg-white/[0.035] px-3.5 py-3">
+                    <span className="h-9 w-0.5 shrink-0 rounded-full bg-[#E5BD69]" />
                     <div className="min-w-0">
-                      <p className="text-xs font-semibold text-white">{upcomingHearings[0].agenda}</p>
+                      <p className="text-sm font-semibold text-white">{formatCaseDate(upcomingHearings[0].hearingDate)}</p>
                       <p className="mt-1 text-[10px] text-white/65">{upcomingHearings[0].startTime.slice(0, 5)} WIB · {upcomingHearings[0].court}</p>
                       <p className="mt-1 text-[10px] text-white/45">{upcomingHearings[0].courtroom || 'Ruang sidang belum ditentukan'}</p>
                     </div>
@@ -242,9 +217,24 @@ export const CaseDetailView: React.FC<CaseDetailViewProps> = ({
                   </p>
                 )}
               </section>
-              <section className="overflow-hidden rounded-xl border border-[#D4A039]/35 bg-[#0C1C30]">
-                <div className="flex items-center justify-between border-b border-white/[0.08] px-3 py-2.5">
-                  <h3 className="flex items-center gap-2 text-sm font-semibold text-white"><FolderOpen className="h-4 w-4 text-[#E5BD69]" /> Dokumen Terkait ({drafts.length})</h3>
+              <section className="overflow-hidden rounded-xl border border-white/[0.1] bg-[#101E30]">
+                <h3 className="flex items-center gap-2 border-b border-white/[0.08] px-3.5 py-3 text-xs font-semibold text-white">
+                  <Layers className="h-4 w-4 text-[#E5BD69]" /> Progres Penanganan
+                </h3>
+                <div className="relative space-y-3 p-3.5 before:absolute before:bottom-6 before:left-[23px] before:top-6 before:w-px before:bg-white/[0.1]">
+                  <div className="relative flex items-start gap-3">
+                    <span className="z-10 mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-300"><Check className="h-3.5 w-3.5" /></span>
+                    <div><p className="text-[11px] font-medium text-white">Perkara didaftarkan</p><p className="mt-0.5 text-[10px] text-white/45">{formatCaseDate(caseItem.createdAt)}</p></div>
+                  </div>
+                  <div className="relative flex items-start gap-3">
+                    <span className="z-10 mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-[#E5BD69] bg-[#14263B] text-[#F0C978]"><span className="h-2 w-2 rounded-full bg-current" /></span>
+                    <div><p className="text-[11px] font-medium text-white">{caseItem.status}</p><p className="mt-0.5 text-[10px] text-[#E5BD69]">Status saat ini</p></div>
+                  </div>
+                </div>
+              </section>
+              <section className="overflow-hidden rounded-xl border border-white/[0.1] bg-[#101E30]">
+                <div className="flex items-center justify-between border-b border-white/[0.08] px-3.5 py-3">
+                  <h3 className="flex items-center gap-2 text-xs font-semibold text-white"><FolderOpen className="h-4 w-4 text-[#E5BD69]" /> Dokumen Terkait <span className="rounded bg-white/[0.07] px-1.5 py-0.5 text-[9px] font-medium text-white/60">{drafts.length}</span></h3>
                   <button type="button" onClick={() => onSelectTab('documents')} className="text-[10px] font-semibold text-[#E5BD69] hover:text-[#F0C978]">Lihat Semua →</button>
                 </div>
                 {drafts.length > 0 ? (
@@ -265,6 +255,13 @@ export const CaseDetailView: React.FC<CaseDetailViewProps> = ({
                 ) : <p className="px-3 py-5 text-xs text-white/45">Belum ada dokumen yang ditautkan ke perkara ini.</p>}
               </section>
             </div>
+          </div>
+          <section className="overflow-hidden rounded-xl border border-white/[0.1] bg-[#101E30]">
+            <h3 className="flex items-center gap-2 border-b border-white/[0.08] px-3.5 py-3 text-xs font-semibold text-white">
+              <FileText className="h-4 w-4 text-[#E5BD69]" /> Uraian Singkat Perkara
+            </h3>
+            <p className="min-h-14 whitespace-pre-wrap px-3.5 py-3 text-[11px] leading-5 text-white/65">{caseItem.summary || 'Belum ada uraian perkara.'}</p>
+          </section>
           </div>
         )}
 

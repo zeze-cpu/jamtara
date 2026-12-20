@@ -32,12 +32,13 @@ function canAccessMeetingRoom(sessionInfo, meeting) {
   return !meeting.isConfidential;
 }
 
-async function createHarness() {
+async function createHarness(options = {}) {
   const server = http.createServer();
   const wss = attachMeetingWebSocket(server, {
     authenticate: async (token) => accounts[token] || null,
     getMeeting: async (id) => MEETINGS[id] || null,
     canJoinMeeting: async (sessionInfo, meeting) => canAccessMeetingRoom(sessionInfo, meeting),
+    ...options,
   });
 
   await new Promise((resolve, reject) => {
@@ -76,9 +77,9 @@ function waitForMessage(socket, type) {
   });
 }
 
-function connect(url) {
+function connect(url, options) {
   return new Promise((resolve, reject) => {
-    const socket = new WebSocket(url);
+    const socket = new WebSocket(url, options);
     socket.once('open', () => resolve(socket));
     socket.once('error', reject);
   });
@@ -186,6 +187,39 @@ test('joining an unknown meeting code is rejected', async () => {
 
     assert.match((await error).message, /tidak ditemukan/i);
     assert.equal(await closed, 1008);
+  } finally {
+    await harness.close();
+  }
+});
+
+test('meeting websocket rejects an origin that is not allowed', async () => {
+  const harness = await createHarness({
+    allowedOrigins: new Set(['http://kantor.test']),
+  });
+  try {
+    const socket = new WebSocket(harness.url, {
+      headers: { Origin: 'http://penyerang.test' },
+    });
+    const closed = new Promise((resolve) => socket.once('close', (code) => resolve(code)));
+    assert.equal(await closed, 1008);
+  } finally {
+    await harness.close();
+  }
+});
+
+test('meeting websocket can authenticate using the HttpOnly session cookie', async () => {
+  const harness = await createHarness();
+  try {
+    const socket = await connect(harness.url, {
+      headers: { Cookie: 'jamtara_session=host' },
+    });
+    const authenticated = waitForMessage(socket, 'authenticated');
+    socket.send(JSON.stringify({ type: 'authenticate' }));
+    await authenticated;
+
+    const joined = waitForMessage(socket, 'joined');
+    socket.send(JSON.stringify({ type: 'join', roomId: 'confidential-meeting' }));
+    assert.equal((await joined).roomId, 'confidential-meeting');
   } finally {
     await harness.close();
   }

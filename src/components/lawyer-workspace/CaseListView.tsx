@@ -271,6 +271,9 @@ export const CaseListView: React.FC<CaseListViewProps> = ({
                         onChange={(event) => onStatusChange(caseItem.id, event.target.value)}
                         className={`max-w-[180px] rounded-md border px-2.5 py-1.5 text-[10px] font-semibold outline-none transition focus:ring-2 focus:ring-[#E5BD69]/40 ${statusTone}`}
                       >
+                        {!CASE_STATUSES.includes(caseItem.status) && (
+                          <option value={caseItem.status} className="bg-[#0C1C30] text-white">{caseItem.status}</option>
+                        )}
                         {CASE_STATUSES.map((item) => <option key={item} value={item} className="bg-[#0C1C30] text-white">{item}</option>)}
                       </select>
                     </td>

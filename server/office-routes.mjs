@@ -2,15 +2,102 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
+import { createRateLimiter, createRoomEntryGuard, formatRetryAfter } from './login-throttle.mjs';
+import { parsePagination } from './store.mjs';
+
+const FILE_SIGNATURE_MAP = {
+  '.pdf': 'pdf',
+  '.png': 'png',
+  '.jpg': 'jpg',
+  '.jpeg': 'jpg',
+  '.doc': 'doc',
+  '.docx': 'docx',
+};
+
+/**
+ * Menebak format file dari beberapa byte pertama (magic bytes), bukan dari
+ * ekstensi. Ini mencegah file berbahaya disamarkan dengan nama `.pdf` atau
+ * `.png` (audit P1).
+ *
+ * @param {Buffer} file
+ * @returns {'pdf'|'png'|'jpg'|'doc'|'docx'|'zip'|null}
+ */
+function detectFileFormat(file) {
+  if (!Buffer.isBuffer(file) || file.length < 4) return null;
+  if (file.subarray(0, 5).toString('latin1') === '%PDF-') return 'pdf';
+  if (
+    file.length >= 8 &&
+    file[0] === 0x89 && file[1] === 0x50 && file[2] === 0x4e && file[3] === 0x47 &&
+    file[4] === 0x0d && file[5] === 0x0a && file[6] === 0x1a && file[7] === 0x0a
+  ) {
+    return 'png';
+  }
+  if (file[0] === 0xff && file[1] === 0xd8 && file[2] === 0xff) return 'jpg';
+  const oleHeader = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
+  if (file.length >= 8 && oleHeader.every((byte, index) => file[index] === byte)) {
+    return 'doc';
+  }
+  const isZip =
+    file.length >= 4 &&
+    file[0] === 0x50 && file[1] === 0x4b &&
+    ((file[2] === 0x03 && file[3] === 0x04) ||
+      (file[2] === 0x05 && file[3] === 0x06) ||
+      (file[2] === 0x07 && file[3] === 0x08));
+  if (isZip) {
+    // DOCX adalah arsip ZIP. Nama berkas di dalamnya tersimpan sebagai teks,
+    // sehingga keberadaan "word/" membedakannya dari XLSX/PPTX.
+    return file.includes(Buffer.from('word/')) ? 'docx' : 'zip';
+  }
+  return null;
+}
+
 
 export function createOfficeRouter({ store, requireAuth, documentUploadDir }) {
   const router = express.Router();
+  const roomEntryGuard = createRoomEntryGuard();
+
+  // Batas unggahan per pengguna (audit P1 #9). Setiap permintaan dihitung,
+  // termasuk yang gagal validasi, sehingga percobaan berulang tidak membanjiri
+  // disk/CPU. Batas ini cukup longgar untuk pemakaian kantor normal.
+  const uploadLimiter = createRateLimiter({
+    maxFailures: 30,
+    windowMs: 15 * 60 * 1000,
+    lockoutMs: 15 * 60 * 1000,
+  });
+  const uploadKey = (req) => `upload:${req.sessionInfo?.user?.id || 'unknown'}`;
+  const rejectIfUploadLocked = (req, res) => {
+    const gate = uploadLimiter.check(uploadKey(req));
+    if (gate.allowed) return false;
+    res.setHeader('Retry-After', String(Math.max(1, gate.retryAfterSeconds)));
+    res.status(429).json({
+      error: `Terlalu banyak unggahan. Coba lagi dalam ${formatRetryAfter(gate.retryAfterSeconds)}.`,
+    });
+    return true;
+  };
+
+  // Batas percobaan ubah sandi akun (audit P1 #9).
+  const passwordChangeLimiter = createRateLimiter({
+    maxFailures: 5,
+    windowMs: 15 * 60 * 1000,
+    lockoutMs: 15 * 60 * 1000,
+  });
+  const passwordKey = (req) => `password:${req.sessionInfo?.user?.id || 'unknown'}`;
+  const rejectIfPasswordLocked = (req, res) => {
+    const gate = passwordChangeLimiter.check(passwordKey(req));
+    if (gate.allowed) return false;
+    res.setHeader('Retry-After', String(Math.max(1, gate.retryAfterSeconds)));
+    res.status(429).json({
+      error: `Terlalu banyak percobaan ubah sandi. Coba lagi dalam ${formatRetryAfter(gate.retryAfterSeconds)}.`,
+    });
+    return true;
+  };
 
   router.post('/auth/change-password', requireAuth, async (req, res, next) => {
     try {
       if (req.sessionInfo.user.role !== 'KEPALA_PENGACARA') {
         return res.status(403).json({ error: 'Hanya Kepala Pengacara yang dapat mengubah sandi akun.' });
       }
+      if (rejectIfPasswordLocked(req, res)) return;
       const { currentPassword, newPassword } = req.body || {};
       const result = await store.changeAccountPassword(
         req.sessionInfo,
@@ -18,8 +105,13 @@ export function createOfficeRouter({ store, requireAuth, documentUploadDir }) {
         newPassword
       );
       if (!result.ok) {
+        if (result.reason === 'INVALID_PASSWORD') {
+          passwordChangeLimiter.recordFailure(passwordKey(req));
+          if (rejectIfPasswordLocked(req, res)) return;
+        }
         return res.status(result.status).json({ error: result.error });
       }
+      passwordChangeLimiter.reset(passwordKey(req));
       res.json({ ok: true, message: 'Sandi akun berhasil diperbarui.' });
     } catch (err) {
       next(err);
@@ -30,11 +122,29 @@ export function createOfficeRouter({ store, requireAuth, documentUploadDir }) {
     try {
       const { roomId } = req.params;
       const { password } = req.body || {};
+
+      // Diperiksa sebelum hashing/query agar ruangan yang sedang terkunci tidak
+      // membebani scrypt maupun database (audit #5).
+      const gate = roomEntryGuard.check(req.ip, roomId);
+      if (!gate.allowed) {
+        res.setHeader('Retry-After', String(Math.max(1, gate.retryAfterSeconds)));
+        return res.status(429).json({ error: gate.message });
+      }
+
       const result = await store.enterRoom(req.sessionInfo, roomId, password);
       if (!result.ok) {
+        if (result.reason === 'INVALID_PASSWORD') {
+          roomEntryGuard.recordFailure(req.ip, roomId);
+          const locked = roomEntryGuard.check(req.ip, roomId);
+          if (!locked.allowed) {
+            res.setHeader('Retry-After', String(Math.max(1, locked.retryAfterSeconds)));
+            return res.status(429).json({ error: locked.message });
+          }
+        }
         return res.status(result.status).json({ error: result.error });
       }
-      const workspace = await store.getRoomWorkspace(req.sessionInfo, roomId);
+      roomEntryGuard.recordSuccess(req.ip, roomId);
+      const workspace = await store.getRoomWorkspace(req.sessionInfo, roomId, req.query);
       res.json({
         granted: true,
         accessMode: result.accessMode,
@@ -51,7 +161,7 @@ export function createOfficeRouter({ store, requireAuth, documentUploadDir }) {
       if (req.sessionInfo.user.role !== 'KEPALA_PENGACARA') {
         return res.status(403).json({ error: 'Hanya Kepala Pengacara yang dapat mengakses arsip dokumen.' });
       }
-      const archive = await store.getArchive();
+      const archive = await store.getArchive(req.query);
       res.json({ archive });
     } catch (err) {
       next(err);
@@ -84,9 +194,33 @@ export function createOfficeRouter({ store, requireAuth, documentUploadDir }) {
       if (!(await store.hasRoomAccess(req.sessionInfo, roomId))) {
         return res.status(403).json({ error: 'Akses ruang kerja belum dibuka.' });
       }
-      if (!req.body?.title || !req.body?.content) {
+
+      // Batas panjang mengikuti kolom database (audit #7) agar input berlebih
+      // ditolak dengan 400 yang jelas, bukan error 500 dari MySQL.
+      const title = String(req.body?.title || '').trim();
+      const content = String(req.body?.content || '');
+      const docType = String(req.body?.docType || 'Legal Opinion').trim();
+      const legalBasis = String(req.body?.legalBasis || '');
+      const evidenceList = String(req.body?.evidenceList || '');
+      if (!title || !content.trim()) {
         return res.status(400).json({ error: 'Judul dokumen dan isi draf wajib diisi.' });
       }
+      if (title.length > 220) {
+        return res.status(400).json({ error: 'Judul dokumen maksimal 220 karakter.' });
+      }
+      if (docType.length > 100) {
+        return res.status(400).json({ error: 'Jenis dokumen maksimal 100 karakter.' });
+      }
+      if (legalBasis.length > 65000) {
+        return res.status(400).json({ error: 'Dasar hukum maksimal 65000 karakter.' });
+      }
+      if (evidenceList.length > 65000) {
+        return res.status(400).json({ error: 'Daftar bukti maksimal 65000 karakter.' });
+      }
+      if (content.length > 1000000) {
+        return res.status(400).json({ error: 'Isi draf terlalu panjang.' });
+      }
+
       const created = await store.addDraft(req.sessionInfo, roomId, req.body);
       res.status(201).json({ draft: created });
     } catch (err) {
@@ -97,6 +231,11 @@ export function createOfficeRouter({ store, requireAuth, documentUploadDir }) {
   router.post(
     '/rooms/:roomId/documents',
     requireAuth,
+    (req, res, next) => {
+      if (rejectIfUploadLocked(req, res)) return;
+      uploadLimiter.recordFailure(uploadKey(req));
+      next();
+    },
     express.raw({ type: 'application/octet-stream', limit: '25mb' }),
     async (req, res, next) => {
       let storedPath;
@@ -141,6 +280,12 @@ export function createOfficeRouter({ store, requireAuth, documentUploadDir }) {
         }
         if (!file.length) {
           return res.status(400).json({ error: 'File dokumen wajib dipilih.' });
+        }
+        const detectedFormat = detectFileFormat(file);
+        if (!detectedFormat || FILE_SIGNATURE_MAP[extension] !== detectedFormat) {
+          return res.status(400).json({
+            error: 'Isi file tidak sesuai dengan formatnya. Pastikan file benar-benar PDF, DOC, DOCX, JPG, atau PNG.',
+          });
         }
         if (description.length > 500) {
           return res.status(400).json({ error: 'Deskripsi maksimal 500 karakter.' });
@@ -216,6 +361,26 @@ export function createOfficeRouter({ store, requireAuth, documentUploadDir }) {
       });
     } catch (error) {
       next(error);
+    }
+  });
+
+  router.get('/drafts/:draftId', requireAuth, async (req, res, next) => {
+    try {
+      const result = await store.getDraftDetail(req.sessionInfo, req.params.draftId);
+      if (!result.ok) return res.status(result.status).json({ error: result.error });
+      res.json({ draft: result.draft });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.delete('/drafts/:draftId', requireAuth, async (req, res, next) => {
+    try {
+      const result = await store.deleteDraft(req.sessionInfo, req.params.draftId);
+      if (!result.ok) return res.status(result.status).json({ error: result.error });
+      res.json({ ok: true, removedFile: result.removedFile });
+    } catch (err) {
+      next(err);
     }
   });
 
@@ -412,8 +577,20 @@ export function createOfficeRouter({ store, requireAuth, documentUploadDir }) {
 
   router.get('/notifications', requireAuth, async (req, res, next) => {
     try {
-      const notifications = await store.listNotifications(req.sessionInfo.user.id);
-      res.json({ notifications });
+      const page = parsePagination(req.query, { defaultPageSize: 50, maxPageSize: 100 });
+      const [notifications, total] = await Promise.all([
+        store.listNotifications(req.sessionInfo.user.id, req.query),
+        store.countNotifications(req.sessionInfo.user.id),
+      ]);
+      res.json({
+        notifications,
+        pagination: {
+          page: page.page,
+          pageSize: page.pageSize,
+          total,
+          totalPages: Math.max(1, Math.ceil(total / page.pageSize)),
+        },
+      });
     } catch (err) {
       next(err);
     }

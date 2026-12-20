@@ -1,71 +1,6 @@
 import React from 'react';
-import { CalendarDays, ChevronDown, FileText, Gavel, Landmark, Layers, Save, Scale, UserRound, UsersRound, X } from 'lucide-react';
-import { CASE_STATUSES, LEGAL_CATEGORIES } from '../../data/legalTemplates';
+import { CalendarDays, FileText, Gavel, Landmark, Layers, Save, Scale, UploadCloud, UserRound, UsersRound, X } from 'lucide-react';
 import { formatRupiahInput } from './helpers';
-
-interface ScrollableSelectProps {
-  id: string;
-  value: string;
-  options: string[];
-  onChange: (value: string) => void;
-}
-
-const ScrollableSelect: React.FC<ScrollableSelectProps> = ({ id, value, options, onChange }) => {
-  const [open, setOpen] = React.useState(false);
-
-  return (
-    <div
-      className="relative"
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOpen(false);
-      }}
-    >
-      <button
-        id={id}
-        type="button"
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-controls={`${id}-options`}
-        onClick={() => setOpen((current) => !current)}
-        onKeyDown={(event) => {
-          if (event.key === 'ArrowDown') {
-            event.preventDefault();
-            setOpen(true);
-          }
-        }}
-        className="flex h-10 w-full items-center justify-between gap-3 rounded-lg border border-white/[0.18] bg-[#13263A]/90 px-3 text-left text-xs text-white outline-none transition focus:border-[#E5BD69]/80 focus:ring-2 focus:ring-[#E5BD69]/15"
-      >
-        <span className="truncate">{value}</span>
-        <ChevronDown className={`h-4 w-4 shrink-0 text-white/60 transition-transform ${open ? 'rotate-180' : ''}`} />
-      </button>
-      {open && (
-        <div
-          id={`${id}-options`}
-          role="listbox"
-          aria-labelledby={id}
-          onWheel={(event) => event.stopPropagation()}
-          className="mt-1 max-h-48 overflow-y-auto overscroll-contain rounded-lg border border-white/[0.14] bg-[#0C1C30] p-1 shadow-xl"
-        >
-          {options.map((option) => (
-            <button
-              key={option}
-              type="button"
-              role="option"
-              aria-selected={option === value}
-              onClick={() => {
-                onChange(option);
-                setOpen(false);
-              }}
-              className={`block min-h-9 w-full rounded-md px-3 py-2 text-left text-xs transition hover:bg-white/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E5BD69]/70 ${option === value ? 'bg-[#D4A039]/15 text-[#F0C978]' : 'text-white/85'}`}
-            >
-              {option}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-};
 
 interface CaseFormModalProps {
   roomNumber: string;
@@ -90,6 +25,8 @@ interface CaseFormModalProps {
   setDisputeValue: React.Dispatch<React.SetStateAction<string>>;
   summary: string;
   setSummary: React.Dispatch<React.SetStateAction<string>>;
+  attachmentFile: File | null;
+  setAttachmentFile: React.Dispatch<React.SetStateAction<File | null>>;
   savingCase: boolean;
   caseError: string;
   onClose: () => void;
@@ -119,6 +56,8 @@ export const CaseFormModal: React.FC<CaseFormModalProps> = ({
   setDisputeValue,
   summary,
   setSummary,
+  attachmentFile,
+  setAttachmentFile,
   savingCase,
   caseError,
   onClose,
@@ -190,11 +129,15 @@ export const CaseFormModal: React.FC<CaseFormModalProps> = ({
                   <label htmlFor="case-category" className="mb-1.5 flex items-center gap-2 text-xs font-semibold text-white/85">
                     <Scale className="h-4 w-4 text-[#E5BD69]" /> Jenis Perkara
                   </label>
-                  <ScrollableSelect
+                  <input
                     id="case-category"
+                    type="text"
+                    required
+                    maxLength={120}
                     value={category}
-                    options={Array.from(new Set([category, ...LEGAL_CATEGORIES]))}
-                    onChange={setCategory}
+                    onChange={(event) => setCategory(event.target.value)}
+                    placeholder="Ketik jenis perkara"
+                    className="h-10 w-full rounded-lg border border-white/[0.18] bg-[#13263A]/90 px-3 text-xs text-white outline-none transition placeholder:text-white/40 focus:border-[#E5BD69]/80 focus:ring-2 focus:ring-[#E5BD69]/15"
                   />
                 </div>
                 <div>
@@ -228,15 +171,16 @@ export const CaseFormModal: React.FC<CaseFormModalProps> = ({
                   <label htmlFor="case-status" className="mb-1.5 flex items-center gap-2 text-xs font-semibold text-white/85">
                     <Layers className="h-4 w-4 text-[#E5BD69]" /> Status Perkara
                   </label>
-                  <select
+                  <input
                     id="case-status"
+                    type="text"
+                    required
+                    maxLength={120}
                     value={status}
                     onChange={(event) => setStatus(event.target.value)}
-                    className="h-10 w-full rounded-lg border border-white/[0.18] bg-[#13263A]/90 px-3 text-xs text-white outline-none transition focus:border-[#E5BD69]/80 focus:ring-2 focus:ring-[#E5BD69]/15"
-                  >
-                    {!CASE_STATUSES.includes(status) && <option value={status} className="bg-[#0C1C30]">{status}</option>}
-                    {CASE_STATUSES.map((item) => <option key={item} value={item} className="bg-[#0C1C30]">{item}</option>)}
-                  </select>
+                    placeholder="Ketik status perkara"
+                    className="h-10 w-full rounded-lg border border-white/[0.18] bg-[#13263A]/90 px-3 text-xs text-white outline-none transition placeholder:text-white/40 focus:border-[#E5BD69]/80 focus:ring-2 focus:ring-[#E5BD69]/15"
+                  />
                 </div>
                 <div>
                   <label htmlFor="case-opposing-party" className="mb-1.5 flex items-center gap-2 text-xs font-semibold text-white/85">
@@ -310,6 +254,24 @@ export const CaseFormModal: React.FC<CaseFormModalProps> = ({
                     placeholder="Jelaskan pokok perkara, kronologi, dan catatan strategi hukum..."
                     className="w-full resize-y rounded-lg border border-white/[0.18] bg-[#13263A]/90 px-3 py-2.5 text-xs leading-5 text-white outline-none transition placeholder:text-white/40 hover:border-white/25 focus:border-[#E5BD69]/80 focus:ring-2 focus:ring-[#E5BD69]/15"
                   />
+                </div>
+                <div className="md:col-span-2">
+                  <label htmlFor="case-attachment" className="mb-1.5 flex items-center gap-2 text-xs font-semibold text-white/85">
+                    <UploadCloud className="h-4 w-4 text-[#E5BD69]" /> Lampiran Dokumen <span className="font-normal text-white/45">(opsional)</span>
+                  </label>
+                  <input
+                    id="case-attachment"
+                    type="file"
+                    accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
+                    disabled={savingCase}
+                    onChange={(event) => setAttachmentFile(event.target.files?.[0] ?? null)}
+                    className="block w-full rounded-lg border border-dashed border-white/25 bg-[#13263A]/70 px-3 py-2 text-xs text-white/75 file:mr-3 file:rounded-md file:border-0 file:bg-[#D4A039]/15 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-[#F0C978] hover:border-[#E5BD69]/60"
+                  />
+                  <p className="mt-1.5 text-[10px] text-white/45">
+                    {attachmentFile
+                      ? `${attachmentFile.name} · ${(attachmentFile.size / (1024 * 1024)).toFixed(2)} MB`
+                      : 'PDF, DOC, DOCX, JPG, atau PNG · Maks. 25 MB. Dokumen akan langsung ditautkan ke perkara ini.'}
+                  </p>
                 </div>
               </div>
 

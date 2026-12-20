@@ -20,9 +20,14 @@ import {
   Underline,
   X,
 } from 'lucide-react';
+import { EditorContent, useEditor, type Editor } from '@tiptap/react';
+import StarterKit from '@tiptap/starter-kit';
+import TextAlign from '@tiptap/extension-text-align';
+import Placeholder from '@tiptap/extension-placeholder';
+import { TableKit } from '@tiptap/extension-table';
 import { DOC_TYPES, DRAFT_TEMPLATES } from '../../data/legalTemplates';
-import type { LegalDraft, RoomWorkspace } from '../../types/office';
-import { downloadWordDocument, printLegalDocument, sanitizeLegalDocumentHtml } from '../../utils/legalDocumentHtml';
+import type { RoomWorkspace } from '../../types/office';
+import { sanitizeLegalDocumentHtml } from '../../utils/legalDocumentHtml';
 
 type TemplateGroup = 'Semua' | 'Pidana' | 'Perdata' | 'Lainnya';
 
@@ -75,7 +80,6 @@ export const LegalDocumentComposer: React.FC<LegalDocumentComposerProps> = ({
   onCreateDraft,
   onClose,
 }) => {
-  const editorRef = useRef<HTMLDivElement>(null);
   const [templateGroup, setTemplateGroup] = useState<TemplateGroup>('Semua');
   const [expanded, setExpanded] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -84,53 +88,108 @@ export const LegalDocumentComposer: React.FC<LegalDocumentComposerProps> = ({
   const selectedCase = workspace.cases.find((caseItem) => caseItem.id === linkedCaseId);
   const safeContent = sanitizeLegalDocumentHtml(draftContent);
   const visibleTemplates = DOC_TYPES.filter((type) => templateGroup === 'Semua' || getTemplateGroup(type) === templateGroup);
+  const lastSyncedContent = useRef(draftContent);
 
+  /**
+   * Editor TipTap menggantikan contentEditable + document.execCommand yang
+   * sudah ditinggalkan browser. HTML dari editor tetap disimpan di state
+   * `draftContent`, sehingga kontrak penyimpanan dan backend tidak berubah.
+   */
+  const editor = useEditor({
+    extensions: [
+      StarterKit.configure({ link: { openOnClick: false } }),
+      TextAlign.configure({ types: ['heading', 'paragraph'] }),
+      Placeholder.configure({
+        placeholder: 'Pilih template atau mulai mengetik dokumen di sini...',
+      }),
+      TableKit,
+    ],
+    content: safeContent,
+    onUpdate: ({ editor: current }) => {
+      const html = sanitizeLegalDocumentHtml(current.getHTML());
+      lastSyncedContent.current = html;
+      setDraftContent(html);
+      setHasChanges(true);
+    },
+  });
+
+  // Template atau draf yang dimuat dari server mengubah `draftContent` dari
+  // luar editor. Sinkronkan sekali tanpa memicu onUpdate agar tidak loop.
   useEffect(() => {
-    const editor = editorRef.current;
-    if (editor && editor.innerHTML !== safeContent) editor.innerHTML = safeContent;
-  }, [safeContent]);
-
-  const applyCommand = (command: string, value?: string) => {
-    editorRef.current?.focus();
-    document.execCommand(command, false, value);
-    if (editorRef.current) setDraftContent(editorRef.current.innerHTML);
-  };
-
-  const saveEditorContent = () => {
-    if (!editorRef.current) return;
-    setDraftContent(sanitizeLegalDocumentHtml(editorRef.current.innerHTML));
-    setHasChanges(true);
-  };
-
-  const caseLabel = selectedCase ? `${selectedCase.caseNumber} · ${selectedCase.clientName}` : undefined;
-  const exportTitle = draftTitle.trim() || docType;
-  const handleDownloadWord = () => {
-    setExportError('');
-    downloadWordDocument(exportTitle, editorRef.current?.innerHTML || draftContent, caseLabel, legalBasis, evidenceList);
-  };
-  const handleDownloadPdf = () => {
-    setExportError('');
-    try {
-      printLegalDocument(exportTitle, editorRef.current?.innerHTML || draftContent, caseLabel, legalBasis, evidenceList);
-    } catch (error) {
-      setExportError(error instanceof Error ? error.message : 'Pratinjau PDF gagal dibuka.');
+    if (!editor) return;
+    if (draftContent === lastSyncedContent.current) return;
+    if (editor.getHTML() === draftContent) {
+      lastSyncedContent.current = draftContent;
+      return;
     }
+    editor.commands.setContent(draftContent, { emitUpdate: false });
+    lastSyncedContent.current = draftContent;
+  }, [draftContent, editor]);
+
+  const runCommand = (action: (current: Editor) => void) => {
+    if (editor) action(editor);
+  };
+
+  const setBlockType = (value: string) => {
+    runCommand((current) => {
+      const chain = current.chain().focus();
+      if (value === 'h1') chain.setHeading({ level: 1 }).run();
+      else if (value === 'h2') chain.setHeading({ level: 2 }).run();
+      else if (value === 'h3') chain.setHeading({ level: 3 }).run();
+      else if (value === 'blockquote') chain.toggleBlockquote().run();
+      else chain.setParagraph().run();
+    });
   };
 
   const insertLink = () => {
     const url = window.prompt('Masukkan alamat tautan:');
-    if (url) applyCommand('createLink', url);
+    if (!url) return;
+    if (!/^(https?:|mailto:)/i.test(url.trim())) {
+      setExportError('Tautan harus diawali http://, https://, atau mailto:');
+      return;
+    }
+    runCommand((current) => current.chain().focus().setLink({ href: url.trim() }).run());
   };
 
-  const toolbarButton = (label: string, icon: React.ReactNode, command: string, value?: string) => (
+  const caseLabel = selectedCase ? `${selectedCase.caseNumber} · ${selectedCase.clientName}` : undefined;
+  const exportTitle = draftTitle.trim() || docType;
+  const handleDownloadWord = async () => {
+    setExportError('');
+    try {
+      const html = editor ? sanitizeLegalDocumentHtml(editor.getHTML()) : draftContent;
+      // Pustaka DOCX/PDF dimuat hanya saat dipakai agar bundle awal tetap ringan.
+      const { exportLegalDocumentDocx } = await import('../../utils/legalDocumentExport');
+      await exportLegalDocumentDocx(exportTitle, html, caseLabel, legalBasis, evidenceList);
+    } catch (error) {
+      setExportError(error instanceof Error ? error.message : 'Ekspor DOCX gagal dibuat.');
+    }
+  };
+  const handleDownloadPdf = async () => {
+    setExportError('');
+    try {
+      const html = editor ? sanitizeLegalDocumentHtml(editor.getHTML()) : draftContent;
+      const { exportLegalDocumentPdf } = await import('../../utils/legalDocumentExport');
+      exportLegalDocumentPdf(exportTitle, html, caseLabel, legalBasis, evidenceList);
+    } catch (error) {
+      setExportError(error instanceof Error ? error.message : 'Ekspor PDF gagal dibuat.');
+    }
+  };
+
+  const toolbarButton = (
+    label: string,
+    icon: React.ReactNode,
+    action: (current: Editor) => void,
+    active?: (current: Editor) => boolean
+  ) => (
     <button
       key={label}
       type="button"
       aria-label={label}
+      aria-pressed={active ? Boolean(editor && active(editor)) : undefined}
       title={label}
       onMouseDown={(event) => event.preventDefault()}
-      onClick={() => applyCommand(command, value)}
-      className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#263347] transition hover:bg-[#E8EDF4] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4A039]"
+      onClick={() => runCommand(action)}
+      className={`inline-flex h-8 w-8 items-center justify-center rounded-md transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4A039] ${editor && active?.(editor) ? 'bg-[#D4A039]/20 text-[#8A6414]' : 'text-[#263347] hover:bg-[#E8EDF4]'}`}
     >
       {icon}
     </button>
@@ -201,21 +260,21 @@ export const LegalDocumentComposer: React.FC<LegalDocumentComposerProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-0.5 border-b border-[#D5DCE5] bg-[#F7F8FA] px-2 py-1.5 sm:px-3">
-              <select aria-label="Gaya paragraf" onChange={(event) => applyCommand('formatBlock', event.target.value)} className="mr-1 h-8 rounded-md border border-[#D8DEE7] bg-white px-2 text-[10px] text-[#263347]">
+              <select aria-label="Gaya paragraf" value={editor?.isActive('heading', { level: 1 }) ? 'h1' : editor?.isActive('heading', { level: 2 }) ? 'h2' : editor?.isActive('heading', { level: 3 }) ? 'h3' : editor?.isActive('blockquote') ? 'blockquote' : 'p'} onChange={(event) => setBlockType(event.target.value)} className="mr-1 h-8 rounded-md border border-[#D8DEE7] bg-white px-2 text-[10px] text-[#263347]">
                 <option value="p">Normal</option><option value="h1">Judul 1</option><option value="h2">Judul 2</option><option value="h3">Judul 3</option><option value="blockquote">Kutipan</option>
               </select>
-              {toolbarButton('Tebal', <Bold className="h-4 w-4" />, 'bold')}
-              {toolbarButton('Miring', <Italic className="h-4 w-4" />, 'italic')}
-              {toolbarButton('Garis bawah', <Underline className="h-4 w-4" />, 'underline')}
+              {toolbarButton('Tebal', <Bold className="h-4 w-4" />, (current) => current.chain().focus().toggleBold().run(), (current) => current.isActive('bold'))}
+              {toolbarButton('Miring', <Italic className="h-4 w-4" />, (current) => current.chain().focus().toggleItalic().run(), (current) => current.isActive('italic'))}
+              {toolbarButton('Garis bawah', <Underline className="h-4 w-4" />, (current) => current.chain().focus().toggleUnderline().run(), (current) => current.isActive('underline'))}
               <span className="mx-1 h-5 w-px bg-[#D5DCE5]" />
-              {toolbarButton('Rata kiri', <AlignLeft className="h-4 w-4" />, 'justifyLeft')}
-              {toolbarButton('Rata tengah', <AlignCenter className="h-4 w-4" />, 'justifyCenter')}
-              {toolbarButton('Rata kanan', <AlignRight className="h-4 w-4" />, 'justifyRight')}
-              {toolbarButton('Rata penuh', <AlignJustify className="h-4 w-4" />, 'justifyFull')}
+              {toolbarButton('Rata kiri', <AlignLeft className="h-4 w-4" />, (current) => current.chain().focus().setTextAlign('left').run(), (current) => current.isActive({ textAlign: 'left' }))}
+              {toolbarButton('Rata tengah', <AlignCenter className="h-4 w-4" />, (current) => current.chain().focus().setTextAlign('center').run(), (current) => current.isActive({ textAlign: 'center' }))}
+              {toolbarButton('Rata kanan', <AlignRight className="h-4 w-4" />, (current) => current.chain().focus().setTextAlign('right').run(), (current) => current.isActive({ textAlign: 'right' }))}
+              {toolbarButton('Rata penuh', <AlignJustify className="h-4 w-4" />, (current) => current.chain().focus().setTextAlign('justify').run(), (current) => current.isActive({ textAlign: 'justify' }))}
               <span className="mx-1 h-5 w-px bg-[#D5DCE5]" />
-              {toolbarButton('Daftar poin', <List className="h-4 w-4" />, 'insertUnorderedList')}
-              {toolbarButton('Daftar angka', <ListOrdered className="h-4 w-4" />, 'insertOrderedList')}
-              {toolbarButton('Sisipkan tabel', <Table className="h-4 w-4" />, 'insertHTML', '<table><tbody><tr><td>Isi</td><td>Isi</td></tr><tr><td>Isi</td><td>Isi</td></tr></tbody></table>')}
+              {toolbarButton('Daftar poin', <List className="h-4 w-4" />, (current) => current.chain().focus().toggleBulletList().run(), (current) => current.isActive('bulletList'))}
+              {toolbarButton('Daftar angka', <ListOrdered className="h-4 w-4" />, (current) => current.chain().focus().toggleOrderedList().run(), (current) => current.isActive('orderedList'))}
+              {toolbarButton('Sisipkan tabel', <Table className="h-4 w-4" />, (current) => current.chain().focus().insertTable({ rows: 2, cols: 2, withHeaderRow: false }).run())}
               <button type="button" aria-label="Sisipkan tautan" title="Sisipkan tautan" onMouseDown={(event) => event.preventDefault()} onClick={insertLink} className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#263347] transition hover:bg-[#E8EDF4] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4A039]"><Link2 className="h-4 w-4" /></button>
               <span className="ml-auto hidden items-center gap-1 px-2 text-[9px] text-[#7A8798] sm:flex">Format dokumen</span>
               <ChevronDown className="mr-1 hidden h-3 w-3 text-[#7A8798] sm:block" />
@@ -223,18 +282,7 @@ export const LegalDocumentComposer: React.FC<LegalDocumentComposerProps> = ({
 
             <div className="min-h-0 flex-1 overflow-y-auto px-3 py-4 sm:px-7 sm:py-6">
               <div className="mx-auto min-h-full w-full max-w-[820px] border border-[#D9DEE5] bg-white px-7 py-8 text-[#172033] shadow-[0_5px_22px_rgba(21,35,55,0.11)] sm:px-14 sm:py-12">
-                <div
-                  ref={editorRef}
-                  contentEditable
-                  suppressContentEditableWarning
-                  role="textbox"
-                  aria-label="Isi dokumen hukum"
-                  aria-multiline="true"
-                  onInput={saveEditorContent}
-                  onBlur={saveEditorContent}
-                  className="legal-document-editor min-h-[58vh] outline-none"
-                  data-placeholder="Pilih template atau mulai mengetik dokumen di sini..."
-                />
+                <EditorContent editor={editor} className="legal-document-editor min-h-[58vh] outline-none" aria-label="Isi dokumen hukum" />
               </div>
             </div>
 
@@ -250,10 +298,10 @@ export const LegalDocumentComposer: React.FC<LegalDocumentComposerProps> = ({
                 <input type="checkbox" checked={submitForReview} onChange={(event) => setSubmitForReview(event.target.checked)} className="h-3.5 w-3.5 accent-[#D4A039]" />
                 Ajukan ke Kepala Pengacara
               </label>
-              <button type="button" onClick={() => { setDraftContent(sanitizeLegalDocumentHtml(editorRef.current?.innerHTML || draftContent)); setPreviewOpen(true); }} className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border border-[#C9D1DC] px-3 text-[10px] font-semibold text-[#364357] transition hover:bg-[#F3F5F8]"><FileText className="h-3.5 w-3.5" /> Pratinjau</button>
-              <button type="button" onClick={handleDownloadWord} className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border border-[#C9D1DC] px-3 text-[10px] font-semibold text-[#364357] transition hover:bg-[#F3F5F8]"><FileDown className="h-3.5 w-3.5" /> Word (.doc)</button>
+              <button type="button" onClick={() => { if (editor) lastSyncedContent.current = sanitizeLegalDocumentHtml(editor.getHTML()); setDraftContent(sanitizeLegalDocumentHtml(editor?.getHTML() || draftContent)); setPreviewOpen(true); }} className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border border-[#C9D1DC] px-3 text-[10px] font-semibold text-[#364357] transition hover:bg-[#F3F5F8]"><FileText className="h-3.5 w-3.5" /> Pratinjau</button>
+              <button type="button" onClick={() => void handleDownloadWord()} className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border border-[#C9D1DC] px-3 text-[10px] font-semibold text-[#364357] transition hover:bg-[#F3F5F8]"><FileDown className="h-3.5 w-3.5" /> Word (.docx)</button>
               <div className="flex gap-2">
-              <button type="button" onClick={handleDownloadPdf} className="inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#C9D1DC] px-3 text-[10px] font-semibold text-[#364357] transition hover:bg-[#F3F5F8]"><Printer className="h-3.5 w-3.5" /> Unduh PDF</button>
+              <button type="button" onClick={() => void handleDownloadPdf()} className="inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#C9D1DC] px-3 text-[10px] font-semibold text-[#364357] transition hover:bg-[#F3F5F8]"><Printer className="h-3.5 w-3.5" /> Unduh PDF</button>
                 <button type="submit" disabled={savingDraft || !draftTitle.trim() || !draftContent.trim()} className="inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-gradient-to-br from-[#F0C978] to-[#D4A039] px-3 text-[10px] font-bold text-[#111A27] transition hover:brightness-105 disabled:cursor-wait disabled:opacity-55"><Check className="h-3.5 w-3.5" />{savingDraft ? 'Menyimpan...' : submitForReview ? 'Simpan & Ajukan' : 'Simpan Draf'}</button>
               </div>
             </div>
@@ -273,13 +321,15 @@ export const LegalDocumentComposer: React.FC<LegalDocumentComposerProps> = ({
 
       <style>{`
         .legal-document-editor { font-family: Georgia, "Times New Roman", serif; font-size: 14px; line-height: 1.8; }
-        .legal-document-editor:empty::before { content: attr(data-placeholder); color: #9aa4b2; pointer-events: none; }
+        .legal-document-editor:focus { outline: none; }
+        .legal-document-editor p.is-editor-empty:first-child::before { content: attr(data-placeholder); color: #9aa4b2; float: left; height: 0; pointer-events: none; }
         .legal-document-editor p { margin: 0 0 0.65em; }
         .legal-document-editor h1, .legal-document-editor h2, .legal-document-editor h3 { margin: 0.8em 0 0.45em; font-weight: 700; text-align: center; }
         .legal-document-editor ul, .legal-document-editor ol { margin: 0.5em 0; padding-left: 2em; }
-        .legal-document-editor blockquote { margin: 1em 2em; color: #49566a; }
+        .legal-document-editor blockquote { margin: 1em 2em; color: #49566a; border-left: 3px solid #D4A039; padding-left: 0.8em; }
         .legal-document-editor table { width: 100%; border-collapse: collapse; margin: 1em 0; }
         .legal-document-editor td, .legal-document-editor th { border: 1px solid #aeb8c5; padding: 6px; }
+        .legal-document-editor a { color: #8A6414; text-decoration: underline; }
         .legal-document-preview { font-family: Georgia, "Times New Roman", serif; font-size: 14px; line-height: 1.8; }
         .legal-document-preview p { margin: 0 0 0.65em; text-align: justify; }
         .legal-document-preview h1, .legal-document-preview h2, .legal-document-preview h3 { font-weight: 700; }

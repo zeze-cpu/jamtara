@@ -1,8 +1,13 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
-import type { MeetingRoomMeta, UserProfile } from '../types/office';
+import type {
+  MeetingInviteCandidate,
+  MeetingParticipant,
+  MeetingRoomMeta,
+  UserProfile,
+} from '../types/office';
 import type { ActiveTab } from './TopNavbar';
 import { HeadLawyerShell } from './HeadLawyerShell';
-import { api, getStoredToken } from '../services/api';
+import { api } from '../services/api';
 import type { ChatItem, RemoteParticipant } from './meeting-room/types';
 import { formatDuration } from './meeting-room/helpers';
 import { MeetingLobby } from './meeting-room/MeetingLobby';
@@ -16,7 +21,7 @@ interface MeetingRoomProps {
   user: UserProfile;
   initialMeeting: MeetingRoomMeta | null;
   onExitToOffice: () => void;
-  onCreateMeeting: (title: string, category: string) => Promise<MeetingRoomMeta>;
+  onCreateMeeting: (title: string, category: string, isConfidential: boolean) => Promise<MeetingRoomMeta>;
   onEndMeeting: (meetingId: string) => Promise<unknown>;
   onSelectTab: (tab: ActiveTab) => void;
   onLogout: () => void;
@@ -46,6 +51,21 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
   const [mediaNotice, setMediaNotice] = useState('');
   const [floatingReaction, setFloatingReaction] = useState<string | null>(null);
   const [showEndConfirm, setShowEndConfirm] = useState(false);
+  const [connectionLost, setConnectionLost] = useState(false);
+
+  // Daftar rapat + alur undangan (audit P1)
+  const [meetings, setMeetings] = useState<MeetingRoomMeta[]>([]);
+  const [meetingsLoading, setMeetingsLoading] = useState(true);
+  const [meetingsError, setMeetingsError] = useState('');
+  const [joinCode, setJoinCode] = useState('');
+  const [setupNotice, setSetupNotice] = useState('');
+  const [customCategory, setCustomCategory] = useState('Koordinasi Perkara');
+  const [isConfidential, setIsConfidential] = useState(true);
+  const [participants, setParticipants] = useState<MeetingParticipant[]>([]);
+  const [inviteCandidates, setInviteCandidates] = useState<MeetingInviteCandidate[]>([]);
+  const [inviteUserId, setInviteUserId] = useState('');
+  const [inviteBusy, setInviteBusy] = useState(false);
+  const [inviteNotice, setInviteNotice] = useState('');
 
   useEffect(() => {
     if (!showEndConfirm) return;
@@ -58,6 +78,9 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
 
   // Quick new room form in pre-join lobby
   const [customTitle, setCustomTitle] = useState('');
+
+  const canManageMeeting =
+    user.role === 'KEPALA_PENGACARA' || selectedMeeting?.hostUserId === user.id;
 
   // Streams & WebRTC refs
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
@@ -85,6 +108,44 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
   const [chatInput, setChatInput] = useState('');
   const canEndMeeting =
     user.role === 'KEPALA_PENGACARA' || selectedMeeting?.hostUserId === user.id;
+
+  const loadMeetings = useCallback(async () => {
+    setMeetingsLoading(true);
+    setMeetingsError('');
+    try {
+      const res = await api.getMeetings();
+      setMeetings(res.meetings);
+    } catch (error) {
+      setMeetingsError(error instanceof Error ? error.message : 'Daftar rapat gagal dimuat.');
+    } finally {
+      setMeetingsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadMeetings();
+  }, [loadMeetings]);
+
+  const loadMeetingPeople = useCallback(async (meetingId: string, manage: boolean) => {
+    try {
+      const [participantRes, candidateRes] = await Promise.all([
+        api.getMeetingParticipants(meetingId),
+        manage
+          ? api.getMeetingInviteCandidates(meetingId)
+          : Promise.resolve({ candidates: [] as MeetingInviteCandidate[] }),
+      ]);
+      setParticipants(participantRes.participants);
+      setInviteCandidates(candidateRes.candidates);
+    } catch {
+      setParticipants([]);
+      setInviteCandidates([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!selectedMeeting || inCall) return;
+    void loadMeetingPeople(selectedMeeting.id, Boolean(canManageMeeting));
+  }, [selectedMeeting?.id, canManageMeeting, inCall, loadMeetingPeople]);
 
   // Update screen preview element
   useEffect(() => {
@@ -223,6 +284,9 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
     const meetingToJoin = selectedMeeting;
     if (!meetingToJoin) return;
     hasExitedMeetingRef.current = false;
+    setConnectionLost(false);
+    setSetupNotice('');
+    setMediaNotice('');
     let iceConfig;
     try {
       iceConfig = await api.getIceServers();
@@ -260,18 +324,7 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
     wsRef.current = ws;
 
     ws.onopen = () => {
-      const token = getStoredToken();
-      if (!token) {
-        setMediaNotice('Sesi login tidak tersedia. Silakan masuk kembali.');
-        ws.close(1008, 'Missing session');
-        return;
-      }
-      ws.send(
-        JSON.stringify({
-          type: 'authenticate',
-          token,
-        })
-      );
+      ws.send(JSON.stringify({ type: 'authenticate' }));
     };
 
     ws.onmessage = async (event) => {
@@ -382,10 +435,19 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
     };
 
     ws.onclose = () => {
+      if (hasExitedMeetingRef.current) return;
+      if (wsRef.current === ws) wsRef.current = null;
+      peersRef.current.forEach((pc) => pc.close());
+      peersRef.current.clear();
+      setRemotePeers([]);
       if (!hasJoined) {
         stopAllMedia();
         setInCall(false);
+        return;
       }
+      stopAllMedia();
+      setConnectionLost(true);
+      setMediaNotice('Koneksi rapat terputus. Periksa jaringan, lalu pilih Coba sambung ulang.');
     };
 
     ws.onerror = () => {
@@ -404,8 +466,16 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
     stopAllMedia();
     setInCall(false);
     setHandRaised(false);
+    setConnectionLost(false);
+    setSetupNotice('');
     setSelectedMeeting(null);
     onExitToOffice();
+  };
+
+  const reconnectMeeting = async () => {
+    if (!selectedMeeting) return;
+    setConnectionLost(false);
+    await joinMeeting();
   };
 
   const endMeeting = async () => {
@@ -539,9 +609,69 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
   const handleQuickCreateAndSelect = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!customTitle.trim()) return;
-    const created = await onCreateMeeting(customTitle.trim(), 'Rapat Hukum Jamtara');
-    setSelectedMeeting(created);
-    setCustomTitle('');
+    setSetupNotice('');
+    try {
+      const created = await onCreateMeeting(
+        customTitle.trim(),
+        customCategory.trim() || 'Koordinasi Perkara',
+        isConfidential
+      );
+      setSelectedMeeting(created);
+      setCustomTitle('');
+      await loadMeetings();
+    } catch (error) {
+      setSetupNotice(error instanceof Error ? error.message : 'Ruang rapat gagal dibuat.');
+    }
+  };
+
+  const handleJoinByCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const code = joinCode.trim().toUpperCase();
+    if (!code) return;
+    setSetupNotice('');
+    try {
+      const res = await api.getMeeting(code);
+      setSelectedMeeting(res.meeting);
+      setJoinCode('');
+    } catch (error) {
+      setSetupNotice(error instanceof Error ? error.message : 'Kode rapat tidak ditemukan.');
+    }
+  };
+
+  const selectMeeting = (meeting: MeetingRoomMeta) => {
+    setSelectedMeeting(meeting);
+    setSetupNotice('');
+    setInviteNotice('');
+    setInviteUserId('');
+  };
+
+  const handleInviteParticipant = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedMeeting || !inviteUserId) return;
+    setInviteBusy(true);
+    setInviteNotice('');
+    try {
+      await api.inviteMeetingParticipant(selectedMeeting.id, inviteUserId);
+      setInviteUserId('');
+      setInviteNotice('Peserta berhasil diundang.');
+      await loadMeetingPeople(selectedMeeting.id, Boolean(canManageMeeting));
+    } catch (error) {
+      setInviteNotice(error instanceof Error ? error.message : 'Peserta gagal diundang.');
+    } finally {
+      setInviteBusy(false);
+    }
+  };
+
+  const handleRemoveParticipant = async (userId: string) => {
+    if (!selectedMeeting) return;
+    setInviteNotice('');
+    try {
+      await api.removeMeetingParticipant(selectedMeeting.id, userId);
+      await loadMeetingPeople(selectedMeeting.id, Boolean(canManageMeeting));
+      setInviteNotice('Peserta dikeluarkan dari undangan.');
+    } catch (error) {
+      setInviteNotice(error instanceof Error ? error.message : 'Peserta gagal dikeluarkan.');
+    }
   };
 
   const displayPeers = remotePeers;
@@ -559,9 +689,31 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
         onToggleCam={() => setCamOn((v) => !v)}
         customTitle={customTitle}
         onCustomTitleChange={setCustomTitle}
+        customCategory={customCategory}
+        onCustomCategoryChange={setCustomCategory}
+        isConfidential={isConfidential}
+        onIsConfidentialChange={setIsConfidential}
         onQuickCreate={handleQuickCreateAndSelect}
         onJoinMeeting={joinMeeting}
         onLeaveMeeting={leaveMeeting}
+        meetings={meetings}
+        meetingsLoading={meetingsLoading}
+        meetingsError={meetingsError}
+        onRefreshMeetings={() => void loadMeetings()}
+        onSelectMeeting={selectMeeting}
+        joinCode={joinCode}
+        onJoinCodeChange={setJoinCode}
+        onJoinByCode={handleJoinByCode}
+        setupNotice={setupNotice}
+        participants={participants}
+        inviteCandidates={inviteCandidates}
+        inviteUserId={inviteUserId}
+        onInviteUserIdChange={setInviteUserId}
+        onInviteParticipant={handleInviteParticipant}
+        inviteBusy={inviteBusy}
+        inviteNotice={inviteNotice}
+        onRemoveParticipant={handleRemoveParticipant}
+        canManageMeeting={Boolean(canManageMeeting)}
       />
     );
 
@@ -609,6 +761,34 @@ export const MeetingRoom: React.FC<MeetingRoomProps> = ({
         {floatingReaction && (
           <div className="absolute top-4 left-1/2 -translate-x-1/2 z-20 px-4 py-2 rounded-full bg-black/75 border border-white/20 text-sm font-semibold shadow-lg">
             {floatingReaction}
+          </div>
+        )}
+
+        {connectionLost && (
+          <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#071426]/90 p-6">
+            <div className="w-full max-w-md rounded-2xl border border-white/10 bg-[#0C1C30] p-6 text-center shadow-2xl">
+              <h3 className="text-base font-semibold text-white">Koneksi rapat terputus</h3>
+              <p className="mt-2 text-xs leading-5 text-slate-300">
+                Kamera dan mikrofon dihentikan sementara. Periksa jaringan Anda, lalu sambung ulang
+                untuk kembali ke rapat yang sama.
+              </p>
+              <div className="mt-5 flex flex-col gap-2 sm:flex-row">
+                <button
+                  type="button"
+                  onClick={() => void reconnectMeeting()}
+                  className="flex-1 rounded-lg bg-[linear-gradient(135deg,#E5BD69,#D4A039)] px-4 py-2.5 text-xs font-bold text-[#101A29] transition hover:brightness-110"
+                >
+                  Coba sambung ulang
+                </button>
+                <button
+                  type="button"
+                  onClick={leaveMeeting}
+                  className="flex-1 rounded-lg border border-white/[0.12] px-4 py-2.5 text-xs font-medium text-white/70 transition hover:bg-white/[0.05] hover:text-white"
+                >
+                  Keluar rapat
+                </button>
+              </div>
+            </div>
           </div>
         )}
 

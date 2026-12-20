@@ -37,10 +37,6 @@ export const WorkspaceOverview: React.FC<WorkspaceOverviewProps> = ({
     <div className="absolute inset-0 bg-[linear-gradient(90deg,rgba(7,20,38,0.98)_0%,rgba(7,20,38,0.92)_38%,rgba(7,20,38,0.58)_68%,rgba(7,20,38,0.18)_100%),linear-gradient(0deg,rgba(7,20,38,0.28),transparent)]" />
     <div className="relative flex min-h-[210px] flex-col justify-between gap-5 px-5 py-6 sm:min-h-[230px] sm:px-7 lg:flex-row lg:items-center lg:px-9">
       <div className="max-w-[650px]">
-        <p className="mb-3 inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-[#E5BD69]">
-          <span className="h-px w-7 bg-[#9E1B1E]" />
-          {isHead ? 'Supervisi ruang advokat' : 'Ruang kerja pribadi'}
-        </p>
         <h1 className="font-serif-legal text-3xl font-semibold leading-[1.08] tracking-[-0.02em] sm:text-4xl">
           {isHead ? workspace.room.name : (
             <>Selamat datang,<br /><span className="text-[#E5BD69]">{workspace.room.ownerName}</span></>

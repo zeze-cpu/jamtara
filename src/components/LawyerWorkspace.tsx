@@ -2,10 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, X } from 'lucide-react';
 import { api } from '../services/api';
 import {
-  CASE_STATUSES,
   DOC_TYPES,
   DRAFT_TEMPLATES,
-  LEGAL_CATEGORIES,
 } from '../data/legalTemplates';
 import type { CourtHearing, LegalCase, LegalDraft, RoomWorkspace, TeamPerformanceReport, UserProfile } from '../types/office';
 import { escapeCsvCell, formatRupiahInput, isCompletedCase, isWaitingCase } from './lawyer-workspace/helpers';
@@ -13,6 +11,7 @@ import { ChangePasswordModal } from './ChangePasswordModal';
 import { WorkspaceOverview } from './lawyer-workspace/WorkspaceOverview';
 import { CaseFormModal } from './lawyer-workspace/CaseFormModal';
 import { DeleteCaseModal } from './lawyer-workspace/DeleteCaseModal';
+import { DeleteDraftModal } from './lawyer-workspace/DeleteDraftModal';
 import { CaseDetailView } from './lawyer-workspace/CaseDetailView';
 import { CaseListView } from './lawyer-workspace/CaseListView';
 import { DraftsTab } from './lawyer-workspace/DraftsTab';
@@ -33,6 +32,8 @@ interface LawyerWorkspaceProps {
   caseListRequest?: number;
   showPassBox: boolean;
   onPassBoxChange: (open: boolean) => void;
+  workspacePage?: number;
+  onWorkspacePageChange?: (page: number) => void;
 }
 
 type WorkTab = 'cases' | 'drafts' | 'hearings' | 'logs';
@@ -48,6 +49,8 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
   caseListRequest = 0,
   showPassBox,
   onPassBoxChange,
+  workspacePage = 1,
+  onWorkspacePageChange,
 }) => {
   const isHead = user.role === 'KEPALA_PENGACARA';
   const hearings = workspace.hearings ?? [];
@@ -113,12 +116,13 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
   const [caseNumber, setCaseNumber] = useState('');
   const [clientName, setClientName] = useState('');
   const [opposingParty, setOpposingParty] = useState('');
-  const [category, setCategory] = useState(LEGAL_CATEGORIES[0]);
+  const [category, setCategory] = useState('');
   const [court, setCourt] = useState('');
-  const [status, setStatus] = useState(CASE_STATUSES[0]);
+  const [status, setStatus] = useState('');
   const [nextHearingDate, setNextHearingDate] = useState('');
   const [disputeValue, setDisputeValue] = useState('');
   const [summary, setSummary] = useState('');
+  const [caseAttachmentFile, setCaseAttachmentFile] = useState<File | null>(null);
   const [caseTeamMembersText, setCaseTeamMembersText] = useState('');
   const [savingCase, setSavingCase] = useState(false);
   const [createCaseOpen, setCreateCaseOpen] = useState(false);
@@ -155,6 +159,10 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
   const [documentStatusFilter, setDocumentStatusFilter] = useState('');
   const [documentTypeFilter, setDocumentTypeFilter] = useState('');
   const [inspectingDocument, setInspectingDocument] = useState<LegalDraft | null>(null);
+  const [deleteDraftTarget, setDeleteDraftTarget] = useState<LegalDraft | null>(null);
+  const [deletingDraft, setDeletingDraft] = useState(false);
+  const [deleteDraftError, setDeleteDraftError] = useState('');
+  const [caseDraftDetails, setCaseDraftDetails] = useState<Record<string, LegalDraft>>({});
   const documentFileInput = useRef<HTMLInputElement>(null);
 
   // Head lawyer review notes per draft
@@ -236,6 +244,14 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
 
   const handleSaveCase = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (caseAttachmentFile && caseAttachmentFile.size > 25 * 1024 * 1024) {
+      setCaseError('Ukuran file maksimal 25 MB.');
+      return;
+    }
+    if (caseAttachmentFile && !/\.(pdf|doc|docx|jpe?g|png)$/i.test(caseAttachmentFile.name)) {
+      setCaseError('Format file harus PDF, DOC, DOCX, JPG, atau PNG.');
+      return;
+    }
     setSavingCase(true);
     setCaseError('');
     setErrorMsg('');
@@ -257,14 +273,50 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
       teamMembers,
     };
     try {
+      let savedCaseId = caseIdToUpdate;
       if (caseIdToUpdate) {
         await api.updateCase(caseIdToUpdate, payload);
       } else {
-        await api.createCase(workspace.room.id, payload);
+        const result = await api.createCase(workspace.room.id, payload);
+        savedCaseId = result.caseItem.id;
+        setEditingCaseId(savedCaseId);
+      }
+      if (caseAttachmentFile && savedCaseId) {
+        try {
+          await api.createUploadedDocument(
+            workspace.room.id,
+            {
+              caseId: savedCaseId,
+              title: caseAttachmentFile.name.replace(/\.[^.]+$/, '').slice(0, 220),
+              docType: 'Lampiran Perkara',
+              documentNumber: '',
+              documentDate: todayDate,
+              accessLevel: 'Internal Tim Hukum',
+              description: `Lampiran untuk perkara ${caseNumber || clientName}.`,
+              fileName: caseAttachmentFile.name,
+            },
+            caseAttachmentFile
+          );
+        } catch (uploadError) {
+          const detail = uploadError instanceof Error ? ` ${uploadError.message}` : '';
+          setCaseError(`Perkara berhasil disimpan, tetapi lampiran gagal diunggah. Coba simpan lagi untuk mengulangi unggahan.${detail}`);
+          try {
+            await onRefresh();
+          } catch {
+            // Keep the saved case in the modal so the attachment can be retried.
+          }
+          return;
+        }
       }
       setCreateCaseOpen(false);
       resetCaseForm();
-      notify(caseIdToUpdate ? 'Perkara berhasil diperbarui.' : 'Perkara baru berhasil dicatat ke berkas ruang kerja.');
+      notify(
+        caseAttachmentFile
+          ? 'Perkara dan lampiran berhasil disimpan.'
+          : caseIdToUpdate
+            ? 'Perkara berhasil diperbarui.'
+            : 'Perkara baru berhasil dicatat ke berkas ruang kerja.'
+      );
       try {
         await onRefresh();
       } catch (err) {
@@ -283,17 +335,19 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
     setCaseNumber('');
     setClientName('');
     setOpposingParty('');
-    setCategory(LEGAL_CATEGORIES[0]);
+    setCategory('');
     setCourt('');
-    setStatus(CASE_STATUSES[0]);
+    setStatus('');
     setNextHearingDate('');
     setDisputeValue('');
     setSummary('');
+    setCaseAttachmentFile(null);
     setCaseTeamMembersText(workspace.room.ownerName);
     setCaseError('');
   }, [workspace.room.ownerName]);
 
   const openEditCase = (caseItem: LegalCase) => {
+    setCaseAttachmentFile(null);
     setEditingCaseId(caseItem.id);
     setCaseNumber(caseItem.caseNumber);
     setClientName(caseItem.clientName);
@@ -463,6 +517,39 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
     ? workspace.drafts.filter((draft) => draft.caseId === selectedCase.id)
       .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))
     : [];
+  const hydratedCaseDrafts = selectedCaseDrafts.map((draft) =>
+    caseDraftDetails[draft.id] ? { ...draft, ...caseDraftDetails[draft.id] } : draft
+  );
+
+  // Daftar workspace hanya memuat metadata. Ambil isi lengkap hanya saat
+  // dokumen perkara benar-benar dibuka (audit P2).
+  useEffect(() => {
+    if (!selectedCase) return;
+    let cancelled = false;
+    const missing = workspace.drafts.filter((draft) =>
+      draft.caseId === selectedCase.id && !draft.content && !draft.legalBasis && !caseDraftDetails[draft.id]
+    );
+    if (missing.length === 0) return;
+    void Promise.all(missing.map(async (draft) => {
+      try {
+        const { draft: detail } = await api.getDraft(draft.id);
+        return detail;
+      } catch {
+        return null;
+      }
+    })).then((details) => {
+      if (cancelled) return;
+      const loaded = details.filter((detail): detail is LegalDraft => Boolean(detail));
+      if (loaded.length) {
+        setCaseDraftDetails((current) => ({
+          ...current,
+          ...Object.fromEntries(loaded.map((detail) => [detail.id, detail])),
+        }));
+      }
+    });
+    return () => { cancelled = true; };
+  }, [selectedCase?.id, workspace.drafts, caseDraftDetails]);
+
   const selectedCaseWorkLogs = selectedCase
     ? workspace.workLogs.filter((log) => log.caseNumber === selectedCase.caseNumber)
       .sort((left, right) => right.date.localeCompare(left.date))
@@ -516,6 +603,15 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
       setRefreshingCases(false);
     }
   };
+
+  const workspacePagination = workspace.pagination;
+  const hasMoreWorkspaceData = Boolean(
+    workspacePagination?.hasMore &&
+    typeof workspacePagination.hasMore === 'object' &&
+    Object.values(workspacePagination.hasMore).some(Boolean)
+  );
+  const canPrevWorkspacePage = (workspacePagination?.page ?? workspacePage) > 1;
+  const canNextWorkspacePage = hasMoreWorkspaceData;
 
   const handleApplyTemplate = (templateType = docType) => {
     const tpl = DRAFT_TEMPLATES[templateType];
@@ -688,6 +784,33 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
       notify('Dokumen selesai dipindahkan ke arsip.');
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Dokumen gagal diarsipkan.');
+    }
+  };
+
+  const handleInspectDocument = async (draft: LegalDraft) => {
+    setInspectingDocument(draft);
+    setErrorMsg('');
+    try {
+      const { draft: detail } = await api.getDraft(draft.id);
+      setInspectingDocument({ ...draft, ...detail });
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Detail dokumen gagal dimuat.');
+    }
+  };
+
+  const handleDeleteDraft = async () => {
+    if (!deleteDraftTarget) return;
+    setDeletingDraft(true);
+    setDeleteDraftError('');
+    try {
+      await api.deleteDraft(deleteDraftTarget.id);
+      setDeleteDraftTarget(null);
+      await onRefresh();
+      notify('Dokumen beserta lampirannya telah dihapus.');
+    } catch (err) {
+      setDeleteDraftError(err instanceof Error ? err.message : 'Dokumen gagal dihapus.');
+    } finally {
+      setDeletingDraft(false);
     }
   };
 
@@ -983,6 +1106,26 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
 
   return (
     <div className="mx-auto max-w-7xl space-y-6 px-4 py-7 sm:px-6">
+      {workspacePagination && onWorkspacePageChange && (canPrevWorkspacePage || canNextWorkspacePage) && (
+        <div className="flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={() => onWorkspacePageChange(Math.max(1, (workspacePagination.page ?? workspacePage) - 1))}
+            disabled={!canPrevWorkspacePage || refreshingCases || savingCase || savingDraft || savingDocument || savingLog || savingHearing}
+            className="inline-flex min-h-9 items-center justify-center rounded-lg border border-white/[0.12] px-3 text-xs font-semibold text-white/85 hover:bg-white/[0.05] disabled:cursor-not-allowed disabled:opacity-45"
+          >
+            Sebelumnya
+          </button>
+          <button
+            type="button"
+            onClick={() => onWorkspacePageChange((workspacePagination.page ?? workspacePage) + 1)}
+            disabled={!canNextWorkspacePage || refreshingCases || savingCase || savingDraft || savingDocument || savingLog || savingHearing}
+            className="inline-flex min-h-9 items-center justify-center rounded-lg border border-white/[0.12] px-3 text-xs font-semibold text-white/85 hover:bg-white/[0.05] disabled:cursor-not-allowed disabled:opacity-45"
+          >
+            Berikutnya
+          </button>
+        </div>
+      )}
       {showWorkspaceSection && (
         <WorkspaceOverview
           workspace={workspace}
@@ -1032,6 +1175,22 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
           </button>
         </div>
       )}
+      {hearingError && (
+        <div
+          role="alert"
+          aria-live="assertive"
+          className={`animate-toast-slide-in fixed right-5 z-[130] flex w-[calc(100vw-2.5rem)] max-w-sm items-start gap-3 rounded-xl border border-rose-300/35 bg-[#321727]/95 px-4 py-3.5 text-sm text-white shadow-[0_18px_50px_rgba(0,0,0,0.5)] backdrop-blur-xl ${bannerMsg ? 'bottom-24' : 'bottom-5'}`}
+        >
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-rose-300" />
+          <div className="min-w-0 flex-1">
+            <p className="font-bold text-rose-100">Jadwal belum disimpan</p>
+            <p className="mt-0.5 text-xs leading-5 text-rose-200/85">{hearingError}</p>
+          </div>
+          <button type="button" aria-label="Tutup notifikasi jadwal" onClick={() => setHearingError('')} className="-mr-1 -mt-1 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-white/50 transition hover:bg-white/[0.08] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-300">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
       {errorMsg && (
         <div className="rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-xs font-medium text-red-700 flex items-center gap-2">
           <AlertTriangle className="w-4 h-4 shrink-0" />
@@ -1048,7 +1207,7 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
             caseItem={selectedCase}
             activeTab={caseDetailTab}
             hearings={selectedCaseHearings}
-            drafts={selectedCaseDrafts}
+            drafts={hydratedCaseDrafts}
             workLogs={selectedCaseWorkLogs}
             contributors={selectedCaseContributors}
             upcomingHearings={upcomingCaseHearings}
@@ -1132,6 +1291,8 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
               setDisputeValue={setDisputeValue}
               summary={summary}
               setSummary={setSummary}
+              attachmentFile={caseAttachmentFile}
+              setAttachmentFile={setCaseAttachmentFile}
               savingCase={savingCase}
               caseError={caseError}
               onClose={closeCaseDialog}
@@ -1191,7 +1352,11 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
           onDownloadDocument={(draft) => void handleDownloadDocument(draft)}
           onReviewDraft={(draftId, reviewStatus) => void handleReviewDraft(draftId, reviewStatus)}
           onArchiveDraft={(draftId) => void handleArchiveDraft(draftId)}
-          onInspectDocument={setInspectingDocument}
+          onInspectDocument={(draft) => void handleInspectDocument(draft)}
+          onDeleteDocument={(draft) => {
+            setDeleteDraftError('');
+            setDeleteDraftTarget(draft);
+          }}
         />
       )}
 
@@ -1270,6 +1435,16 @@ export const LawyerWorkspace: React.FC<LawyerWorkspaceProps> = ({
           savingDocument={savingDocument}
           onClose={closeDocumentDialog}
           onSubmit={handleCreateDocument}
+        />
+      )}
+
+      {deleteDraftTarget && (
+        <DeleteDraftModal
+          target={deleteDraftTarget}
+          deleting={deletingDraft}
+          error={deleteDraftError}
+          onClose={() => setDeleteDraftTarget(null)}
+          onConfirm={() => void handleDeleteDraft()}
         />
       )}
 

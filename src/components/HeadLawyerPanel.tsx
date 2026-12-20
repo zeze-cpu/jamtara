@@ -58,9 +58,6 @@ export const HeadLawyerPanel: React.FC<HeadLawyerPanelProps> = ({
           <div aria-hidden="true" className="absolute inset-0 -z-10 bg-[linear-gradient(90deg,rgba(7,20,38,0.98)_0%,rgba(7,20,38,0.93)_34%,rgba(7,20,38,0.62)_62%,rgba(7,20,38,0.18)_100%),linear-gradient(0deg,rgba(7,20,38,0.35),transparent)]" />
           <div className="flex min-h-[235px] items-center px-5 py-7 sm:min-h-[255px] sm:px-8 lg:px-10">
             <div className="max-w-[610px]">
-              <p className="mb-3 inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-[#E5BD69]">
-                <span className="h-px w-7 bg-[#9E1B1E]" /> Pusat kendali operasional
-              </p>
               <h1 className="font-serif-legal text-3xl font-semibold leading-[1.05] tracking-[-0.02em] text-white sm:text-4xl lg:text-[2.8rem]">
                 Selamat datang,<br /><span className="text-[#E5BD69]">{user.name}</span>
               </h1>

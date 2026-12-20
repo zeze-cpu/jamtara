@@ -17,7 +17,7 @@ import type { UserProfile } from '../types/office';
 interface LoginPortalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSuccess: (token: string, user: UserProfile, remember: boolean) => void;
+  onSuccess: (user: UserProfile) => void;
 }
 
 export const LoginPortal: React.FC<LoginPortalProps> = ({
@@ -32,6 +32,7 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const usernameInputRef = useRef<HTMLInputElement | null>(null);
+  const passwordInputRef = useRef<HTMLInputElement | null>(null);
 
   const handleClose = () => {
     setPassword('');
@@ -71,9 +72,9 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
     setError('');
     setLoading(true);
     try {
-      const res = await api.login(username, password);
+      const res = await api.login(username, password, rememberDevice);
       setPassword('');
-      onSuccess(res.token, res.user, rememberDevice);
+      onSuccess(res.user);
     } catch (err) {
       setError(
         err instanceof Error
@@ -191,6 +192,12 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
                     type="text"
                     autoComplete="username"
                     value={username}
+                    onKeyDown={(event) => {
+                      if (event.key === 'ArrowDown' || event.key === 'PageDown') {
+                        event.preventDefault();
+                        passwordInputRef.current?.focus();
+                      }
+                    }}
                     onChange={(e) => {
                       setUsername(e.target.value);
                       if (error) setError('');
@@ -210,6 +217,7 @@ export const LoginPortal: React.FC<LoginPortalProps> = ({
                     className="absolute left-3 h-4 w-4 text-slate-400 pointer-events-none"
                   />
                   <input
+                    ref={passwordInputRef}
                     id="jamtara-split-password"
                     type={showPass ? 'text' : 'password'}
                     autoComplete="current-password"

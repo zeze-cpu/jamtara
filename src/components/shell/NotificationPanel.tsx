@@ -7,7 +7,11 @@ interface NotificationPanelProps {
   unreadCount: number;
   loading: boolean;
   error: string;
+  page?: number;
+  totalPages?: number;
+  total?: number;
   onRefresh: () => void;
+  onPageChange?: (page: number) => void;
   onMarkAllRead: () => void;
   onSelect: (notification: OfficeNotification) => void;
   /** Teks ajakan saat daftar kosong — tiap shell menyebut konteksnya sendiri. */
@@ -29,7 +33,11 @@ export const NotificationPanel: React.FC<NotificationPanelProps> = ({
   unreadCount,
   loading,
   error,
+  page = 1,
+  totalPages = 1,
+  total,
   onRefresh,
+  onPageChange,
   onMarkAllRead,
   onSelect,
   emptyHint,
@@ -100,6 +108,33 @@ export const NotificationPanel: React.FC<NotificationPanelProps> = ({
           </li>
         ))}
       </ul>
+    )}
+    {notifications.length > 0 && totalPages > 1 && (
+      <footer className="flex items-center justify-between gap-2 border-t border-white/[0.08] px-4 py-2.5">
+        <span className="text-[10px] text-white/45">
+          Halaman {page} / {totalPages}{typeof total === 'number' ? ` · ${total} notifikasi` : ''}
+        </span>
+        {onPageChange && (
+          <div className="flex gap-1.5">
+            <button
+              type="button"
+              onClick={() => onPageChange(Math.max(1, page - 1))}
+              disabled={page <= 1 || loading}
+              className="rounded-md border border-white/[0.12] px-2 py-1 text-[10px] font-semibold text-white/80 transition hover:bg-white/[0.05] disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Sebelumnya
+            </button>
+            <button
+              type="button"
+              onClick={() => onPageChange(Math.min(totalPages, page + 1))}
+              disabled={page >= totalPages || loading}
+              className="rounded-md border border-white/[0.12] px-2 py-1 text-[10px] font-semibold text-white/80 transition hover:bg-white/[0.05] disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Berikutnya
+            </button>
+          </div>
+        )}
+      </footer>
     )}
   </section>
 );

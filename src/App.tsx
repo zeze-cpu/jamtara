@@ -1,8 +1,10 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { api, getStoredToken, setStoredToken } from './services/api';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { api } from './services/api';
 import { LandingPage } from './components/LandingPage';
 import { LoginPortal } from './components/LoginPortal';
 import { type ActiveTab } from './components/TopNavbar';
+import { HEAD_TABS, TAB_PATHS, homeTabFor, normalizePath, tabFromPath } from './appRoutes';
 import { OfficeDirectory } from './components/OfficeDirectory';
 import { RoomPasswordModal } from './components/RoomPasswordModal';
 import { LawyerWorkspace, type LawyerWorkspaceSection } from './components/LawyerWorkspace';
@@ -20,18 +22,25 @@ import type {
 } from './types/office';
 
 export const App: React.FC = () => {
+  const location = useLocation();
+  const navigate = useNavigate();
   const [booting, setBooting] = useState(true);
   const [showLoginPortal, setShowLoginPortal] = useState(false);
   const [user, setUser] = useState<UserProfile | null>(null);
-  const [activeTab, setActiveTab] = useState<ActiveTab>('directory');
+  const requestedTab = tabFromPath(location.pathname);
+  const activeTab: ActiveTab = requestedTab ?? (user ? homeTabFor(user) : 'directory');
+  const selectTab = useCallback((tab: ActiveTab) => navigate(TAB_PATHS[tab]), [navigate]);
 
   const [rooms, setRooms] = useState<LawyerRoomSummary[]>([]);
   const [headOverview, setHeadOverview] = useState<HeadOverview | null>(null);
+  const [headOverviewPage, setHeadOverviewPage] = useState(1);
+  const headOverviewPageRef = useRef(1);
   const [officeDataLoading, setOfficeDataLoading] = useState(false);
   const [roomsError, setRoomsError] = useState('');
   const [headOverviewError, setHeadOverviewError] = useState('');
   const [activeWorkspace, setActiveWorkspace] = useState<RoomWorkspace | null>(null);
   const [workspaceSection, setWorkspaceSection] = useState<LawyerWorkspaceSection>('overview');
+  const [workspacePage, setWorkspacePage] = useState(1);
   const [caseListRequest, setCaseListRequest] = useState(0);
   const [showRoomPasswordForm, setShowRoomPasswordForm] = useState(false);
 
@@ -39,6 +48,7 @@ export const App: React.FC = () => {
   const [promptRoom, setPromptRoom] = useState<LawyerRoomSummary | null>(null);
   const [unlockLoading, setUnlockLoading] = useState(false);
   const [unlockError, setUnlockError] = useState('');
+  const [roomAccessError, setRoomAccessError] = useState('');
 
   const loadOfficeData = useCallback(async (currentUser: UserProfile) => {
     setOfficeDataLoading(true);
@@ -47,7 +57,7 @@ export const App: React.FC = () => {
     const headRole = currentUser.role === 'KEPALA_PENGACARA';
     const [roomsResult, headResult] = await Promise.allSettled([
       api.getRooms(),
-      headRole ? api.getHeadOverview() : Promise.resolve(null),
+      headRole ? api.getHeadOverview(headOverviewPageRef.current) : Promise.resolve(null),
     ]);
 
     if (roomsResult.status === 'fulfilled') {
@@ -76,59 +86,69 @@ export const App: React.FC = () => {
     setOfficeDataLoading(false);
   }, []);
 
+  const changeHeadOverviewPage = async (page: number) => {
+    if (!user) return;
+    headOverviewPageRef.current = page;
+    setHeadOverviewPage(page);
+    await loadOfficeData(user);
+  };
+
   useEffect(() => {
-    const token = getStoredToken();
-    if (!token) {
-      setBooting(false);
-      return;
-    }
     api
       .me()
       .then(async (res) => {
         setUser(res.user);
         await loadOfficeData(res.user);
-        if (res.user.role === 'KEPALA_PENGACARA') {
-          setActiveTab('head-panel');
-        } else if (res.user.roomId) {
+        if (res.user.role !== 'KEPALA_PENGACARA' && res.user.roomId) {
           try {
             const roomResult = await api.enterRoom(res.user.roomId);
             setActiveWorkspace(roomResult.workspace);
-            setActiveTab('workspace');
+            setWorkspacePage(roomResult.workspace.pagination?.page ?? 1);
+            await loadOfficeData(res.user);
           } catch {
-            setActiveTab('directory');
+            setActiveWorkspace(null);
           }
-        } else {
-          setActiveTab('directory');
         }
       })
       .catch(() => {
-        setStoredToken(null);
+        setUser(null);
       })
       .finally(() => setBooting(false));
   }, [loadOfficeData]);
 
-  const handleLoginSuccess = async (
-    token: string,
-    loggedUser: UserProfile,
-    remember = true
-  ) => {
-    setStoredToken(token, remember);
+  // URL adalah sumber kebenaran navigasi. Setelah sesi siap, arahkan kembali
+  // rute kosong/terlarang ke beranda sesuai peran, tetapi pertahankan deep link
+  // yang valid agar refresh dan tautan bersama tetap bekerja.
+  useEffect(() => {
+    if (booting || !user) return;
+    const path = normalizePath(location.pathname);
+    const tab = tabFromPath(path);
+    const home = TAB_PATHS[homeTabFor(user, Boolean(activeWorkspace))];
+    const forbiddenHeadTab = tab ? HEAD_TABS.has(tab) && user.role !== 'KEPALA_PENGACARA' : false;
+    const unavailableWorkspace = tab === 'workspace' && !activeWorkspace;
+    const advocateDirectory = tab === 'directory' && user.role !== 'KEPALA_PENGACARA' && Boolean(activeWorkspace);
+    if (!tab || forbiddenHeadTab || unavailableWorkspace || advocateDirectory) {
+      if (path !== home) navigate(home, { replace: true });
+    }
+  }, [activeWorkspace, booting, location.pathname, navigate, user]);
+
+  const handleLoginSuccess = async (loggedUser: UserProfile) => {
     setUser(loggedUser);
     setActiveWorkspace(null);
     await loadOfficeData(loggedUser);
-    if (loggedUser.role === 'KEPALA_PENGACARA') {
-      setActiveTab('head-panel');
-    } else if (loggedUser.roomId) {
+    if (loggedUser.role !== 'KEPALA_PENGACARA' && loggedUser.roomId) {
       try {
         const roomResult = await api.enterRoom(loggedUser.roomId);
         setActiveWorkspace(roomResult.workspace);
-        setActiveTab('workspace');
+        setWorkspacePage(roomResult.workspace.pagination?.page ?? 1);
+        await loadOfficeData(loggedUser);
+        selectTab('workspace');
       } catch {
-        setActiveTab('directory');
+        setActiveWorkspace(null);
       }
-    } else {
-      setActiveTab('directory');
     }
+    // Tujuan setelah login mengikuti URL; effect normalisasi menangani rute
+    // kosong atau tidak diizinkan untuk peran pengguna.
   };
 
   const handleLogout = async () => {
@@ -137,20 +157,31 @@ export const App: React.FC = () => {
     } catch {
       // ignore
     }
-    setStoredToken(null);
     setUser(null);
     setShowLoginPortal(false);
     setActiveWorkspace(null);
     setHeadOverview(null);
-    setActiveTab('directory');
+    navigate('/', { replace: true });
   };
 
   const enterRoomDirect = async (roomId: string, password?: string) => {
-    const res = await api.enterRoom(roomId, password);
-    setActiveWorkspace(res.workspace);
-    setActiveTab('workspace');
-    if (user) {
-      await loadOfficeData(user);
+    setRoomAccessError('');
+    try {
+      const res = await api.enterRoom(roomId, password);
+      setActiveWorkspace(res.workspace);
+      setWorkspacePage(res.workspace.pagination?.page ?? 1);
+      selectTab('workspace');
+      if (user) {
+        await loadOfficeData(user);
+      }
+      return true;
+    } catch (err) {
+      const message = err instanceof Error
+        ? err.message
+        : 'Ruang kerja gagal dibuka. Silakan coba lagi.';
+      setRoomAccessError(message);
+      setUnlockError(message);
+      return false;
     }
   };
 
@@ -171,8 +202,8 @@ export const App: React.FC = () => {
     setUnlockLoading(true);
     setUnlockError('');
     try {
-      await enterRoomDirect(promptRoom.id, password);
-      setPromptRoom(null);
+      const entered = await enterRoomDirect(promptRoom.id, password);
+      if (entered) setPromptRoom(null);
     } catch (err) {
       setUnlockError(
         err instanceof Error ? err.message : 'Sandi ruang kerja salah.'
@@ -182,17 +213,18 @@ export const App: React.FC = () => {
     }
   };
 
-  const refreshActiveWorkspace = async () => {
+  const refreshActiveWorkspace = async (page = workspacePage) => {
     if (!activeWorkspace || !user) return;
     const [wsRes] = await Promise.all([
-      api.getWorkspace(activeWorkspace.room.id),
+      api.getWorkspace(activeWorkspace.room.id, page),
       loadOfficeData(user),
     ]);
     setActiveWorkspace(wsRes.workspace);
+    setWorkspacePage(wsRes.workspace.pagination?.page ?? page);
   };
 
-  const handleCreateMeeting = async (title: string, category: string) => {
-    const res = await api.createMeeting({ title, category, isConfidential: true });
+  const handleCreateMeeting = async (title: string, category: string, isConfidential: boolean) => {
+    const res = await api.createMeeting({ title, category, isConfidential });
     return res.meeting;
   };
 
@@ -220,6 +252,23 @@ export const App: React.FC = () => {
   return (
     <div className="min-h-screen flex flex-col bg-[#F8FAFC]">
       <main className="flex-1">
+        {roomAccessError && (
+          <div role="alert" className="mx-auto mt-4 max-w-7xl px-4 sm:px-6">
+            <div className="flex flex-col gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 sm:flex-row sm:items-center sm:justify-between">
+              <span>{roomAccessError}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setRoomAccessError('');
+                  setUnlockError('');
+                }}
+                className="shrink-0 rounded-lg border border-red-300 px-3 py-1.5 text-xs font-semibold hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-700"
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
+        )}
         {activeTab === 'directory' && (
           <>
             {roomsError && rooms.length > 0 && (
@@ -253,7 +302,7 @@ export const App: React.FC = () => {
                 rooms={rooms}
                 onClickRoom={handleClickRoom}
                 onSelectTab={(tab) => {
-                  setActiveTab(tab);
+                  selectTab(tab);
                   if (tab === 'directory' || tab === 'head-panel') loadOfficeData(user);
                 }}
                 onLogout={handleLogout}
@@ -270,7 +319,7 @@ export const App: React.FC = () => {
               activeTab="workspace"
               activeWorkspaceName={`${activeWorkspace.room.roomNumber} · ${activeWorkspace.room.name}`}
               onSelectTab={(tab) => {
-                setActiveTab(tab);
+                selectTab(tab);
                 if (tab === 'directory' || tab === 'head-panel') void loadOfficeData(user);
               }}
               onLogout={handleLogout}
@@ -279,10 +328,12 @@ export const App: React.FC = () => {
               <LawyerWorkspace
                 user={user}
                 workspace={activeWorkspace}
-                onRefresh={refreshActiveWorkspace}
-                onOpenMeeting={() => setActiveTab('meeting')}
+                onRefresh={() => refreshActiveWorkspace(workspacePage)}
+                onOpenMeeting={() => selectTab('meeting')}
                 showPassBox={showRoomPasswordForm}
                 onPassBoxChange={setShowRoomPasswordForm}
+                workspacePage={workspacePage}
+                onWorkspacePageChange={(page) => void refreshActiveWorkspace(page)}
               />
             </HeadLawyerShell>
           ) : (
@@ -292,7 +343,7 @@ export const App: React.FC = () => {
               canChangePassword={user.id === activeWorkspace.room.ownerId}
               onOpenPasswordChange={() => setShowRoomPasswordForm(true)}
               onSelectTab={(tab) => {
-                if (tab === 'meeting') setActiveTab('meeting');
+                if (tab === 'meeting') selectTab('meeting');
                 else if (tab === 'workspace' && user.roomId) void enterRoomDirect(user.roomId);
               }}
               onSelectWorkspaceSection={(section) => setWorkspaceSection(section)}
@@ -303,10 +354,12 @@ export const App: React.FC = () => {
                 workspace={activeWorkspace}
                 initialSection={workspaceSection}
                 caseListRequest={caseListRequest}
-                onRefresh={refreshActiveWorkspace}
-                onOpenMeeting={() => setActiveTab('meeting')}
+                onRefresh={() => refreshActiveWorkspace(workspacePage)}
+                onOpenMeeting={() => selectTab('meeting')}
                 showPassBox={showRoomPasswordForm}
                 onPassBoxChange={setShowRoomPasswordForm}
+                workspacePage={workspacePage}
+                onWorkspacePageChange={(page) => void refreshActiveWorkspace(page)}
               />
             </LawyerShell>
           )
@@ -320,7 +373,7 @@ export const App: React.FC = () => {
             onRetry={() => void loadOfficeData(user)}
             onEnterRoomDirectly={(roomId) => enterRoomDirect(roomId)}
             onSelectTab={(tab) => {
-              setActiveTab(tab);
+              selectTab(tab);
               if (tab === 'directory' || tab === 'head-panel' || tab === 'review-queue') loadOfficeData(user);
             }}
             onLogout={handleLogout}
@@ -333,10 +386,13 @@ export const App: React.FC = () => {
             overview={headOverview}
             isLoading={officeDataLoading}
             error={headOverviewError}
+            headOverviewPage={headOverviewPage}
+            hasMoreHeadOverview={headOverview?.pagination?.hasMore === true}
+            onHeadOverviewPageChange={(page) => void changeHeadOverviewPage(page)}
             onRetry={() => loadOfficeData(user)}
             onEnterRoomDirectly={(roomId) => void enterRoomDirect(roomId)}
             onSelectTab={(tab) => {
-              setActiveTab(tab);
+              selectTab(tab);
               if (tab === 'directory' || tab === 'head-panel' || tab === 'review-queue') void loadOfficeData(user);
             }}
             onLogout={handleLogout}
@@ -347,7 +403,7 @@ export const App: React.FC = () => {
           <ArchivePage
             user={user}
             onSelectTab={(tab) => {
-              setActiveTab(tab);
+              selectTab(tab);
               if (tab === 'directory' || tab === 'head-panel') void loadOfficeData(user);
             }}
             onLogout={handleLogout}
@@ -361,11 +417,11 @@ export const App: React.FC = () => {
               user={user}
               initialMeeting={null}
               onSelectTab={(tab) => {
-                setActiveTab(tab);
+                selectTab(tab);
                 if (tab === 'directory' || tab === 'head-panel') loadOfficeData(user);
               }}
               onLogout={handleLogout}
-              onExitToOffice={() => setActiveTab('head-panel')}
+              onExitToOffice={() => selectTab('head-panel')}
               onCreateMeeting={handleCreateMeeting}
               onEndMeeting={(meetingId) => api.deleteMeeting(meetingId)}
             />
@@ -374,7 +430,7 @@ export const App: React.FC = () => {
               user={user}
               onOpenCases={() => setCaseListRequest((request) => request + 1)}
               onSelectTab={(tab) => {
-                if (tab === 'meeting') setActiveTab('meeting');
+                if (tab === 'meeting') selectTab('meeting');
                 else if (tab === 'workspace' && user.roomId) void enterRoomDirect(user.roomId);
               }}
               onLogout={handleLogout}
@@ -382,7 +438,7 @@ export const App: React.FC = () => {
               <MeetingRoom
                 user={user}
                 initialMeeting={null}
-                onSelectTab={(tab) => setActiveTab(tab)}
+                onSelectTab={(tab) => selectTab(tab)}
                 onLogout={handleLogout}
                 onExitToOffice={() => {
                   if (user.roomId) void enterRoomDirect(user.roomId);

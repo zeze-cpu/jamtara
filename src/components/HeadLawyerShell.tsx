@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { CheckCircle2 } from 'lucide-react';
 import {
   CaretDown,
   CaretUp,
@@ -62,6 +63,7 @@ export const HeadLawyerShell: React.FC<HeadLawyerShellProps> = ({
   const [passwordError, setPasswordError] = useState('');
   const [savingPassword, setSavingPassword] = useState(false);
   const [passwordNotice, setPasswordNotice] = useState('');
+  const passwordNoticeTimeoutRef = useRef<number | null>(null);
   const [isMobile, setIsMobile] = useState(() => window.matchMedia('(max-width: 1023px)').matches);
   const sidebarRef = useRef<HTMLElement>(null);
   const navigationTriggerRef = useRef<HTMLButtonElement>(null);
@@ -88,6 +90,10 @@ export const HeadLawyerShell: React.FC<HeadLawyerShellProps> = ({
       sidebar.inert = isMobile && !mobileNavOpen;
     }
   }, [isMobile, mobileNavOpen]);
+
+  useEffect(() => () => {
+    if (passwordNoticeTimeoutRef.current !== null) window.clearTimeout(passwordNoticeTimeoutRef.current);
+  }, []);
 
   useEffect(() => {
     if (!isMobile) {
@@ -210,6 +216,11 @@ export const HeadLawyerShell: React.FC<HeadLawyerShellProps> = ({
       setAccountPasswordOpen(false);
       resetAccountPassword();
       setPasswordNotice('Sandi akun berhasil diperbarui.');
+      if (passwordNoticeTimeoutRef.current !== null) window.clearTimeout(passwordNoticeTimeoutRef.current);
+      passwordNoticeTimeoutRef.current = window.setTimeout(() => {
+        setPasswordNotice('');
+        passwordNoticeTimeoutRef.current = null;
+      }, 4000);
     } catch (err) {
       setPasswordError(err instanceof Error ? err.message : 'Gagal mengubah sandi akun.');
     } finally {
@@ -347,14 +358,23 @@ export const HeadLawyerShell: React.FC<HeadLawyerShellProps> = ({
           </div>
         </header>
         <div className={`mx-auto max-w-[1600px] px-4 sm:px-6 lg:px-8 ${activeTab === 'directory' || activeTab === 'meeting' ? 'py-3 sm:py-4' : 'py-5 sm:py-6'}`}>
-          {passwordNotice && (
-            <div role="status" className="mb-4 rounded-xl border border-emerald-400/25 bg-emerald-400/10 px-4 py-3 text-sm text-emerald-200">
-              {passwordNotice}
-            </div>
-          )}
           {children}
         </div>
       </div>
+
+      {passwordNotice && (
+        <div role="status" aria-live="polite" className="animate-toast-slide-in fixed bottom-5 right-5 z-[120] flex w-[calc(100vw-2.5rem)] max-w-sm items-start gap-3 rounded-xl border border-emerald-400/30 bg-[#0C1C30]/95 px-4 py-3.5 text-sm font-medium text-white shadow-[0_18px_50px_rgba(0,0,0,0.45)] backdrop-blur-xl">
+          <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-300" />
+          <span className="flex-1 leading-5">{passwordNotice}</span>
+          <button type="button" aria-label="Tutup notifikasi" onClick={() => {
+            if (passwordNoticeTimeoutRef.current !== null) window.clearTimeout(passwordNoticeTimeoutRef.current);
+            passwordNoticeTimeoutRef.current = null;
+            setPasswordNotice('');
+          }} className="-mr-1 -mt-1 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-white/50 transition hover:bg-white/[0.08] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300">
+            <X size={16} />
+          </button>
+        </div>
+      )}
 
       {accountPasswordOpen && (
         <ChangePasswordModal

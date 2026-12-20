@@ -14,8 +14,11 @@ function sendTooManyAttempts(res, retryAfterSeconds, message) {
  * @param {object} deps
  * @param {object} deps.guard            Pembatas percobaan login (createLoginGuard).
  * @param {(username: string, password: string) => Promise<object|null>} deps.authenticate
+ * @param {(req: any, res: any, result: any) => any} [deps.onSuccess]
+ *        Pengolah hasil login (mis. memasang cookie HttpOnly). Nilai baliknya
+ *        dikirim sebagai body JSON; tanpa callback, seluruh hasil dikirim.
  */
-export function createLoginHandler({ guard, authenticate }) {
+export function createLoginHandler({ guard, authenticate, onSuccess }) {
   return async function loginHandler(req, res, next) {
     try {
       const { username, password } = req.body || {};
@@ -40,7 +43,8 @@ export function createLoginHandler({ guard, authenticate }) {
       }
 
       guard.recordSuccess(req.ip, username);
-      return res.json(result);
+      const payload = typeof onSuccess === 'function' ? onSuccess(req, res, result) : result;
+      return res.json(payload);
     } catch (err) {
       return next(err);
     }

@@ -58,12 +58,22 @@ export const ArchivePage: React.FC<ArchivePageProps> = ({
   const [sort, setSort] = useState('newest');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [preview, setPreview] = useState<ArchivedDocument | null>(null);
+  const [page, setPage] = useState(1);
   const previewDialogRef = useRef<HTMLElement>(null);
   const previewTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const pageSize = 20;
 
   const openPreview = (document: ArchivedDocument, trigger: HTMLButtonElement) => {
     previewTriggerRef.current = trigger;
     setPreview(document);
+    setError('');
+    void api.getDraft(document.id)
+      .then(({ draft }) => setPreview((current) =>
+        current?.id === document.id ? { ...current, ...draft } : current
+      ))
+      .catch((err: unknown) => {
+        setError(err instanceof Error ? err.message : 'Detail dokumen gagal dimuat.');
+      });
   };
 
   const closePreview = useCallback(() => setPreview(null), []);
@@ -125,24 +135,25 @@ export const ArchivePage: React.FC<ArchivePageProps> = ({
     appRoot?.removeAttribute('aria-hidden');
   }, [preview, closePreview]);
 
-  const loadArchive = useCallback(async () => {
+  const loadArchive = useCallback(async (targetPage: number) => {
     setLoading(true);
     setError('');
     try {
-      const result = await api.getArchive();
+      const result = await api.getArchive(targetPage, pageSize);
       setArchive(result.archive);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Arsip dokumen gagal dimuat.');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [pageSize]);
 
   useEffect(() => {
-    void loadArchive();
-  }, [loadArchive]);
+    void loadArchive(page);
+  }, [loadArchive, page]);
 
   const documents = archive?.documents ?? [];
+  const pagination = archive?.pagination;
   const documentTypes = useMemo(
     () => [...new Set(documents.map((document) => document.docType))].sort(),
     [documents]
@@ -205,9 +216,10 @@ export const ArchivePage: React.FC<ArchivePageProps> = ({
     try {
       await api.restoreDraft(document.id);
       setPreview(null);
-      await loadArchive();
+      await loadArchive(page);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Dokumen gagal dikembalikan.');
+    } finally {
       setBusyId(null);
     }
   };
@@ -252,25 +264,12 @@ export const ArchivePage: React.FC<ArchivePageProps> = ({
       onOpenRoom={onEnterRoomDirectly}
     >
       <div className="space-y-5">
-        <section className="relative overflow-hidden rounded-2xl border border-[#D4A039]/30 bg-[radial-gradient(circle_at_82%_-20%,rgba(212,160,57,0.18),transparent_42%),linear-gradient(135deg,#0D1C30,#091729)] px-5 py-6 sm:px-7 sm:py-7">
-          <div aria-hidden="true" className="absolute -right-12 -top-16 h-48 w-48 rounded-full border border-[#D4A039]/10" />
-          <div className="relative flex items-center gap-4">
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-[#D4A039]/35 bg-[#D4A039]/10 text-[#E5BD69]">
-              <Archive size={25} weight="duotone" />
-            </span>
-            <div>
-              <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#E5BD69]">Rekaman Dokumen Hukum</p>
-            </div>
-          </div>
-        </section>
-
         {error && (
           <div role="alert" className="flex flex-col gap-3 rounded-xl border border-[#9E1B1E]/45 bg-[#9E1B1E]/10 px-4 py-3 text-sm text-[#F2B5B7] sm:flex-row sm:items-center sm:justify-between">
             <span>{error}</span>
-            <button type="button" onClick={() => void loadArchive()} className="shrink-0 rounded-lg border border-[#E4797B]/35 px-3 py-2 text-xs font-semibold text-white hover:bg-white/[0.06]">Coba lagi</button>
+            <button type="button" onClick={() => void loadArchive(page)} className="shrink-0 rounded-lg border border-[#E4797B]/35 px-3 py-2 text-xs font-semibold text-white hover:bg-white/[0.06]">Coba lagi</button>
           </div>
         )}
-
         <section aria-label="Ringkasan arsip" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {summaryCards.map(({ label, value, detail, icon: Icon, tone }) => (
             <article key={label} className="flex min-h-[105px] items-center gap-3 rounded-xl border border-white/[0.08] bg-[#0C1C30] p-4">
@@ -412,6 +411,32 @@ export const ArchivePage: React.FC<ArchivePageProps> = ({
                   </article>
                 ))}
               </div>
+
+              {pagination && (pagination.totalPages ?? 1) > 1 && (
+                <div className="flex flex-col gap-3 border-t border-white/[0.08] px-4 py-4 text-xs text-white/60 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+                  <p>
+                    Halaman {pagination.page} dari {pagination.totalPages ?? 1} · {pagination.total ?? 0} dokumen arsip
+                  </p>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setPage((current) => Math.max(1, current - 1))}
+                      disabled={page <= 1 || loading}
+                      className="inline-flex min-h-9 items-center justify-center rounded-lg border border-white/[0.12] px-3 font-semibold text-white/80 hover:bg-white/[0.05] disabled:cursor-not-allowed disabled:opacity-45"
+                    >
+                      Sebelumnya
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPage((current) => Math.min(pagination.totalPages ?? 1, current + 1))}
+                      disabled={page >= (pagination.totalPages ?? 1) || loading}
+                      className="inline-flex min-h-9 items-center justify-center rounded-lg border border-white/[0.12] px-3 font-semibold text-white/80 hover:bg-white/[0.05] disabled:cursor-not-allowed disabled:opacity-45"
+                    >
+                      Berikutnya
+                    </button>
+                  </div>
+                </div>
+              )}
             </>
           )}
         </section>
