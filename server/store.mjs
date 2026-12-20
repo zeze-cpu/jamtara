@@ -133,12 +133,36 @@ export class JamtaraStore {
   }
 
   async init() {
-    // Ensure database & tables exist using schema SQL
+    // Local development may create its configured database automatically.
+    // Production databases (including Hostinger) must already exist and the
+    // application user may only have permissions inside that database.
+    if (process.env.NODE_ENV === 'development') {
+      if (!/^[A-Za-z0-9_$-]+$/.test(this.dbConfig.database)) {
+        throw new Error('DB_NAME berisi karakter yang tidak didukung.');
+      }
+      const databaseConn = await mysql.createConnection({
+        host: this.dbConfig.host,
+        port: this.dbConfig.port,
+        user: this.dbConfig.user,
+        password: this.dbConfig.password,
+      });
+      try {
+        await databaseConn.query(
+          `CREATE DATABASE IF NOT EXISTS \`${this.dbConfig.database}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`
+        );
+      } finally {
+        await databaseConn.end();
+      }
+    }
+
+    // Run the schema against DB_NAME directly. Do not rely on a database name
+    // embedded in the SQL file: hosted providers assign their own names.
     const bootstrapConn = await mysql.createConnection({
       host: this.dbConfig.host,
       port: this.dbConfig.port,
       user: this.dbConfig.user,
       password: this.dbConfig.password,
+      database: this.dbConfig.database,
       multipleStatements: true,
     });
     try {

@@ -1,11 +1,5 @@
--- Database: jamtara_office (Kantor Hukum Jamtara)
--- Kompatibel dengan MariaDB / MySQL di XAMPP
-
-CREATE DATABASE IF NOT EXISTS `jamtara_office`
-  CHARACTER SET utf8mb4
-  COLLATE utf8mb4_unicode_ci;
-
-USE `jamtara_office`;
+-- Jalankan/import skema ini di database yang sudah dipilih.
+-- Nama database dikonfigurasi melalui DB_NAME pada aplikasi.
 
 CREATE TABLE IF NOT EXISTS `users` (
   `id` VARCHAR(64) NOT NULL,
