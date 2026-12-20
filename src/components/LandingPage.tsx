@@ -104,7 +104,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onEnterPortal }) => (
         <a href="#beranda" className="flex items-center gap-3" aria-label="Kantor Hukum Jamtara, beranda">
           <JamtaraCrest className="h-12 w-12 shrink-0" />
           <span className="font-serif-legal text-sm font-semibold tracking-[0.09em] sm:text-base">
-            KANTOR HUKUM JAMTARA
+            IMRAN PASARIBU
           </span>
         </a>
 
